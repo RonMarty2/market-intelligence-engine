@@ -1,0 +1,344 @@
+idep,nombre_dep,iprov,nombre_prov,imun,nombre_mun
+01,Chuquisaca,01,Oropeza,01,Sucre
+01,Chuquisaca,01,Oropeza,02,Yotala
+01,Chuquisaca,01,Oropeza,03,Poroma
+01,Chuquisaca,02,Azurduy,01,Azurduy
+01,Chuquisaca,02,Azurduy,02,Tarvita
+01,Chuquisaca,03,Zudáñez,01,Zudáñez
+01,Chuquisaca,03,Zudáñez,02,Presto
+01,Chuquisaca,03,Zudáñez,03,Mojocoya
+01,Chuquisaca,03,Zudáñez,04,Icla
+01,Chuquisaca,04,Tomina,01,Padilla
+01,Chuquisaca,04,Tomina,02,Tomina
+01,Chuquisaca,04,Tomina,03,Sopachuy
+01,Chuquisaca,04,Tomina,04,Alcalá
+01,Chuquisaca,04,Tomina,05,El Villar
+01,Chuquisaca,05,Hernando Siles,01,Monteagudo
+01,Chuquisaca,05,Hernando Siles,02,Huacareta
+01,Chuquisaca,06,Yamparáez,01,Tarabuco
+01,Chuquisaca,06,Yamparáez,02,Yamparáez
+01,Chuquisaca,07,Nor Cinti,01,Camargo
+01,Chuquisaca,07,Nor Cinti,02,San Lucas
+01,Chuquisaca,07,Nor Cinti,03,Incahuasi
+01,Chuquisaca,07,Nor Cinti,04,Villa Charcas
+01,Chuquisaca,08,Belisario Boeto,01,Villa Serrano
+01,Chuquisaca,09,Sud Cinti,01,Villa Abecia
+01,Chuquisaca,09,Sud Cinti,02,Culpina
+01,Chuquisaca,09,Sud Cinti,03,Las Carreras
+01,Chuquisaca,10,Luis Calvo,01,Villa Vaca Guzmán
+01,Chuquisaca,10,Luis Calvo,02,Huacaya (Autonomía Guaraní Chaqueño de Huacaya)
+01,Chuquisaca,10,Luis Calvo,03,Macharetí
+02,La Paz,01,Murillo,01,Nuestra Señora de La Paz
+02,La Paz,01,Murillo,02,Palca
+02,La Paz,01,Murillo,03,Mecapaca
+02,La Paz,01,Murillo,04,Achocalla
+02,La Paz,01,Murillo,05,El Alto
+02,La Paz,02,Omasuyos,01,Achacachi
+02,La Paz,02,Omasuyos,02,Villa Ancoraimes
+02,La Paz,02,Omasuyos,03,Huarina
+02,La Paz,02,Omasuyos,04,Santiago de Huata
+02,La Paz,02,Omasuyos,05,Huatajata
+02,La Paz,02,Omasuyos,06,Chua Cocani
+02,La Paz,03,Pacajes,01,Corocoro
+02,La Paz,03,Pacajes,02,Caquiaviri
+02,La Paz,03,Pacajes,03,Calacoto
+02,La Paz,03,Pacajes,04,Comanche
+02,La Paz,03,Pacajes,05,Charaña
+02,La Paz,03,Pacajes,06,Waldo Ballivián
+02,La Paz,03,Pacajes,07,Nazacara de Pacajes
+02,La Paz,03,Pacajes,08,Santiago de Callapa
+02,La Paz,04,Camacho,01,Puerto Acosta
+02,La Paz,04,Camacho,02,Mocomoco
+02,La Paz,04,Camacho,03,Puerto Mayor de Carabuco
+02,La Paz,04,Camacho,04,Humanata
+02,La Paz,04,Camacho,05,Escoma
+02,La Paz,05,Muñecas,01,Chuma
+02,La Paz,05,Muñecas,02,Ayata
+02,La Paz,05,Muñecas,03,Aucapata
+02,La Paz,06,Larecaja,01,Sorata
+02,La Paz,06,Larecaja,02,Guanay
+02,La Paz,06,Larecaja,03,Tacacoma
+02,La Paz,06,Larecaja,04,Quiabaya
+02,La Paz,06,Larecaja,05,Combaya
+02,La Paz,06,Larecaja,06,Tipuani
+02,La Paz,06,Larecaja,07,Mapiri
+02,La Paz,06,Larecaja,08,Teoponte
+02,La Paz,07,Franz Tamayo,01,Apolo
+02,La Paz,07,Franz Tamayo,02,Pelechuco
+02,La Paz,08,Ingavi,01,Viacha
+02,La Paz,08,Ingavi,02,Puerto Mayor de Guaqui
+02,La Paz,08,Ingavi,03,Tiahuanacu
+02,La Paz,08,Ingavi,04,Desaguadero
+02,La Paz,08,Ingavi,05,La (Marka) San Andrés de Machaca
+02,La Paz,08,Ingavi,06,Jesús de Machaka
+02,La Paz,08,Ingavi,07,Taraco
+02,La Paz,09,Loayza,01,Luribay
+02,La Paz,09,Loayza,02,Sapahaqui
+02,La Paz,09,Loayza,03,Yaco
+02,La Paz,09,Loayza,04,Malla
+02,La Paz,09,Loayza,05,Cairoma
+02,La Paz,10,Inquisivi,01,Inquisivi
+02,La Paz,10,Inquisivi,02,Quime
+02,La Paz,10,Inquisivi,03,Cajuata
+02,La Paz,10,Inquisivi,04,Colquiri
+02,La Paz,10,Inquisivi,05,Ichoca
+02,La Paz,10,Inquisivi,06,Villa Libertad Licoma
+02,La Paz,11,Sur Yungas,01,Chulumani
+02,La Paz,11,Sur Yungas,02,Irupana
+02,La Paz,11,Sur Yungas,03,Yanacachi
+02,La Paz,11,Sur Yungas,04,Palos Blancos
+02,La Paz,11,Sur Yungas,05,La Asunta
+02,La Paz,12,Los Andes,01,Pucarani
+02,La Paz,12,Los Andes,02,Laja
+02,La Paz,12,Los Andes,03,Batallas
+02,La Paz,12,Los Andes,04,Puerto Pérez
+02,La Paz,13,Aroma,01,Sicasica
+02,La Paz,13,Aroma,02,Umala
+02,La Paz,13,Aroma,03,Ayo Ayo
+02,La Paz,13,Aroma,04,Calamarca
+02,La Paz,13,Aroma,05,Patacamaya
+02,La Paz,13,Aroma,06,Colquencha
+02,La Paz,13,Aroma,07,Collana
+02,La Paz,14,Nor Yungas,01,Coroico
+02,La Paz,14,Nor Yungas,02,Coripata
+02,La Paz,15,Abel Iturralde,01,Ixiamas
+02,La Paz,15,Abel Iturralde,02,San Buenaventura
+02,La Paz,16,Bautista Saavedra,01,Charazani
+02,La Paz,16,Bautista Saavedra,02,Curva
+02,La Paz,17,Manco Kapac,01,Copacabana
+02,La Paz,17,Manco Kapac,02,San Pedro de Tiquina
+02,La Paz,17,Manco Kapac,03,Tito Yupanqui
+02,La Paz,18,Gualberto Villarroel,01,San Pedro de Curahuara
+02,La Paz,18,Gualberto Villarroel,02,Papel Pampa
+02,La Paz,18,Gualberto Villarroel,03,Chacarilla
+02,La Paz,19,General José Manuel Pando,01,Santiago de Machaca
+02,La Paz,19,General José Manuel Pando,02,Catacora
+02,La Paz,20,Caranavi,01,Caranavi
+02,La Paz,20,Caranavi,02,Alto Beni
+03,Cochabamba,01,Cercado,01,Cochabamba
+03,Cochabamba,02,Campero,01,Aiquile
+03,Cochabamba,02,Campero,02,Pasorapa
+03,Cochabamba,02,Campero,03,Omereque
+03,Cochabamba,03,Ayopaya,01,Ayopaya
+03,Cochabamba,03,Ayopaya,02,Morochata
+03,Cochabamba,03,Ayopaya,03,Cocapata
+03,Cochabamba,04,Esteban Arze,01,Tarata
+03,Cochabamba,04,Esteban Arze,02,Anzaldo
+03,Cochabamba,04,Esteban Arze,03,Arbieto
+03,Cochabamba,04,Esteban Arze,04,Sacabamba
+03,Cochabamba,05,Arani,01,Arani
+03,Cochabamba,05,Arani,02,Vacas
+03,Cochabamba,06,Arque,01,Arque
+03,Cochabamba,06,Arque,02,Tacopaya
+03,Cochabamba,07,Capinota,01,Capinota
+03,Cochabamba,07,Capinota,02,Santiváñez
+03,Cochabamba,07,Capinota,03,Sicaya
+03,Cochabamba,08,Germán Jordán,01,Cliza
+03,Cochabamba,08,Germán Jordán,02,Toco
+03,Cochabamba,08,Germán Jordán,03,Tolata
+03,Cochabamba,09,Quillacollo,01,Quillacollo
+03,Cochabamba,09,Quillacollo,02,Sipesipe
+03,Cochabamba,09,Quillacollo,03,Tiquipaya
+03,Cochabamba,09,Quillacollo,04,Vinto
+03,Cochabamba,09,Quillacollo,05,Colcapirhua
+03,Cochabamba,10,Chapare,01,Sacaba
+03,Cochabamba,10,Chapare,02,Colomi
+03,Cochabamba,10,Chapare,03,Villa Tunari
+03,Cochabamba,11,Tapacarí,01,Tapacarí
+03,Cochabamba,12,Carrasco,01,Totora
+03,Cochabamba,12,Carrasco,02,Pojo
+03,Cochabamba,12,Carrasco,03,Pocona
+03,Cochabamba,12,Carrasco,04,Chimoré
+03,Cochabamba,12,Carrasco,05,Puerto Villarroel
+03,Cochabamba,12,Carrasco,06,Entre Ríos
+03,Cochabamba,13,Mizque,01,Mizque
+03,Cochabamba,13,Mizque,02,Vila Vila
+03,Cochabamba,13,Mizque,03,Alalay
+03,Cochabamba,13,Mizque,04,TIOC-Raqaypampa
+03,Cochabamba,14,Punata,01,Punata
+03,Cochabamba,14,Punata,02,Villa Rivero
+03,Cochabamba,14,Punata,03,San Benito
+03,Cochabamba,14,Punata,04,Tacachi
+03,Cochabamba,14,Punata,05,Villa Gualberto Villarroel
+03,Cochabamba,15,Bolívar,01,Bolívar
+03,Cochabamba,16,Tiraque,01,Tiraque
+03,Cochabamba,16,Tiraque,02,Shinahota
+04,Oruro,01,Cercado,01,Oruro
+04,Oruro,01,Cercado,02,Caracollo
+04,Oruro,01,Cercado,03,El Choro
+04,Oruro,01,Cercado,04,Paria
+04,Oruro,02,Abaroa,01,Challapata
+04,Oruro,02,Abaroa,02,Santuario de Quillacas
+04,Oruro,03,Carangas,01,Corque
+04,Oruro,03,Carangas,02,Choquecota
+04,Oruro,04,Sajama,01,Curahuara de Carangas
+04,Oruro,04,Sajama,02,Turco
+04,Oruro,05,Litoral,01,Huachacalla
+04,Oruro,05,Litoral,02,Escara
+04,Oruro,05,Litoral,03,Cruz de Machacamarca
+04,Oruro,05,Litoral,04,Yunguyo del Litoral
+04,Oruro,05,Litoral,05,Esmeralda
+04,Oruro,06,Poopó,01,Poopó
+04,Oruro,06,Poopó,02,Pazña
+04,Oruro,06,Poopó,03,Antequera
+04,Oruro,07,Pantaleón Dalence,01,Huanuni
+04,Oruro,07,Pantaleón Dalence,02,Machacamarca
+04,Oruro,08,Ladislao Cabrera,01,Salinas de Garci Mendoza (Autonomía Indígena Originario Campesina de Salinas)
+04,Oruro,08,Ladislao Cabrera,02,Pampa Aullagas
+04,Oruro,09,Sabaya,01,Sabaya
+04,Oruro,09,Sabaya,02,Coipasa
+04,Oruro,09,Sabaya,03,Uru Chipaya (Nación Originaria Uru Chipaya)
+04,Oruro,10,Saucarí,01,Toledo
+04,Oruro,11,Tomás Barrón,01,Eucaliptus
+04,Oruro,12,Sur Carangas,01,Andamarca
+04,Oruro,12,Sur Carangas,02,Belén de Andamarca
+04,Oruro,13,San Pedro de Totora,01,Totora
+04,Oruro,14,Sebastián Pagador,01,Santiago de Huari
+04,Oruro,15,Mejillones,01,La Rivera
+04,Oruro,15,Mejillones,02,Todos Santos
+04,Oruro,15,Mejillones,03,Carangas
+04,Oruro,16,Nor Carangas,01,Santiago de Huayllamarca
+05,Potosí,01,Tomás Frías,01,Potosí
+05,Potosí,01,Tomás Frías,02,Tinguipaya
+05,Potosí,01,Tomás Frías,03,Yocalla
+05,Potosí,01,Tomás Frías,04,Urmiri
+05,Potosí,02,Rafael Bustillo,01,Uncía
+05,Potosí,02,Rafael Bustillo,02,Chayanta
+05,Potosí,02,Rafael Bustillo,03,Llallagua
+05,Potosí,02,Rafael Bustillo,04,Chuquihuta Ayllu Jucumani
+05,Potosí,03,Cornelio Saavedra,01,Betanzos
+05,Potosí,03,Cornelio Saavedra,02,Chaquí
+05,Potosí,03,Cornelio Saavedra,03,Tacobamba
+05,Potosí,04,Chayanta,01,Colquechaca
+05,Potosí,04,Chayanta,02,Ravelo
+05,Potosí,04,Chayanta,03,Pocoata
+05,Potosí,04,Chayanta,04,Ocurí
+05,Potosí,04,Chayanta,05,San Pedro de Macha
+05,Potosí,05,Charcas,01,San Pedro
+05,Potosí,05,Charcas,02,Toro Toro
+05,Potosí,06,Nor Chichas,01,Cotagaita
+05,Potosí,06,Nor Chichas,02,Vitichi
+05,Potosí,07,Alonso de Ibáñez,01,Sacaca
+05,Potosí,07,Alonso de Ibáñez,02,Caripuyo
+05,Potosí,08,Sur Chichas,01,Tupiza
+05,Potosí,08,Sur Chichas,02,Atocha
+05,Potosí,09,Nor Lípez,01,"Colcha ""K"""
+05,Potosí,09,Nor Lípez,02,San Pedro de Quemes
+05,Potosí,10,Sur Lípez,01,San Pablo
+05,Potosí,10,Sur Lípez,02,Mojinete
+05,Potosí,10,Sur Lípez,03,San Antonio de Esmoruco
+05,Potosí,11,José María Linares,01,Puna
+05,Potosí,11,José María Linares,02,"Caiza ""D"""
+05,Potosí,11,José María Linares,03,Ckochas
+05,Potosí,12,Antonio Quijarro,01,Uyuni
+05,Potosí,12,Antonio Quijarro,02,Tomave
+05,Potosí,12,Antonio Quijarro,03,Porco
+05,Potosí,12,Antonio Quijarro,04,TIOC-Jatun Ayllu Yura
+05,Potosí,13,General Bernardino Bilbao,01,Arampampa
+05,Potosí,13,General Bernardino Bilbao,02,Acasio
+05,Potosí,14,Daniel Campos,01,Llica
+05,Potosí,14,Daniel Campos,02,Tahua
+05,Potosí,15,Modesto Omiste,01,Villazón
+05,Potosí,16,Enrique Baldivieso,01,San Agustín
+06,Tarija,01,Cercado,01,Tarija
+06,Tarija,02,Arce,01,Padcaya
+06,Tarija,02,Arce,02,Bermejo
+06,Tarija,03,Gran Chaco,01,Yacuiba
+06,Tarija,03,Gran Chaco,02,Caraparí
+06,Tarija,03,Gran Chaco,03,Villa Montes
+06,Tarija,04,Avilez,01,Uriondo
+06,Tarija,04,Avilez,02,Yunchará
+06,Tarija,05,Méndez,01,San Lorenzo
+06,Tarija,05,Méndez,02,El Puente
+06,Tarija,06,O'Connor,01,Entre Ríos
+07,Santa Cruz,01,Andrés Ibáñez,01,Santa Cruz de la Sierra
+07,Santa Cruz,01,Andrés Ibáñez,02,Cotoca
+07,Santa Cruz,01,Andrés Ibáñez,03,Porongo
+07,Santa Cruz,01,Andrés Ibáñez,04,La Guardia
+07,Santa Cruz,01,Andrés Ibáñez,05,El Torno
+07,Santa Cruz,02,Warnes,01,Warnes
+07,Santa Cruz,02,Warnes,02,Okinawa Uno
+07,Santa Cruz,03,Velasco,01,San Ignacio
+07,Santa Cruz,03,Velasco,02,San Miguel
+07,Santa Cruz,03,Velasco,03,San Rafael
+07,Santa Cruz,04,Ichilo,01,Buena Vista
+07,Santa Cruz,04,Ichilo,02,San Carlos
+07,Santa Cruz,04,Ichilo,03,Yapacaní
+07,Santa Cruz,04,Ichilo,04,San Juan
+07,Santa Cruz,05,Chiquitos,01,San José
+07,Santa Cruz,05,Chiquitos,02,Pailón
+07,Santa Cruz,05,Chiquitos,03,Roboré
+07,Santa Cruz,06,Sara,01,Portachuelo
+07,Santa Cruz,06,Sara,02,Santa Rosa
+07,Santa Cruz,06,Sara,03,Colpa Bélgica
+07,Santa Cruz,07,Cordillera,01,Lagunillas
+07,Santa Cruz,07,Cordillera,02,Charagua (Autonomía Guaraní Charagua Iyambae)
+07,Santa Cruz,07,Cordillera,03,Cabezas
+07,Santa Cruz,07,Cordillera,04,Cuevo
+07,Santa Cruz,07,Cordillera,05,Gutiérrez (Autonomía Indígena Kereimba Iyaambae)
+07,Santa Cruz,07,Cordillera,06,Camiri
+07,Santa Cruz,07,Cordillera,07,Boyuibe
+07,Santa Cruz,08,Valle Grande,01,Vallegrande
+07,Santa Cruz,08,Valle Grande,02,Trigal
+07,Santa Cruz,08,Valle Grande,03,Moromoro
+07,Santa Cruz,08,Valle Grande,04,Postrervalle
+07,Santa Cruz,08,Valle Grande,05,Pucará
+07,Santa Cruz,09,Florida,01,Samaipata
+07,Santa Cruz,09,Florida,02,Pampagrande
+07,Santa Cruz,09,Florida,03,Mairana
+07,Santa Cruz,09,Florida,04,Quirusillas
+07,Santa Cruz,10,Obispo Santisteban,01,Montero
+07,Santa Cruz,10,Obispo Santisteban,02,General Saavedra
+07,Santa Cruz,10,Obispo Santisteban,03,Mineros
+07,Santa Cruz,10,Obispo Santisteban,04,Fernández Alonso
+07,Santa Cruz,10,Obispo Santisteban,05,San Pedro
+07,Santa Cruz,11,Ñuflo de Chávez,01,Concepción
+07,Santa Cruz,11,Ñuflo de Chávez,02,San Javier
+07,Santa Cruz,11,Ñuflo de Chávez,03,San Julián
+07,Santa Cruz,11,Ñuflo de Chávez,04,San Antonio de Lomerio
+07,Santa Cruz,11,Ñuflo de Chávez,05,San Ramón
+07,Santa Cruz,11,Ñuflo de Chávez,06,Cuatro Cañadas
+07,Santa Cruz,12,Ángel Sandoval,01,San Matías
+07,Santa Cruz,13,Manuel María Caballero,01,Comarapa
+07,Santa Cruz,13,Manuel María Caballero,02,Saipina
+07,Santa Cruz,14,Germán Busch,01,Puerto Suárez
+07,Santa Cruz,14,Germán Busch,02,Puerto Quijarro
+07,Santa Cruz,14,Germán Busch,03,El Carmen Rivero Tórrez
+07,Santa Cruz,15,Guarayos,01,Ascención de Guarayos
+07,Santa Cruz,15,Guarayos,02,Urubichá
+07,Santa Cruz,15,Guarayos,03,El Puente
+08,Beni,01,Cercado,01,Trinidad
+08,Beni,01,Cercado,02,San Javier
+08,Beni,02,Vaca Diez,01,Riberalta
+08,Beni,02,Vaca Diez,02,Guayaramerín
+08,Beni,03,General José Ballivián,01,Reyes
+08,Beni,03,General José Ballivián,02,San Borja
+08,Beni,03,General José Ballivián,03,Santa Rosa
+08,Beni,03,General José Ballivián,04,Puerto Menor de Rurrenabaque
+08,Beni,04,Yacuma,01,Santa Ana
+08,Beni,04,Yacuma,02,Exaltación
+08,Beni,05,Moxos,01,San Ignacio
+08,Beni,06,Marbán,01,Loreto
+08,Beni,06,Marbán,02,San Andrés
+08,Beni,07,Mamoré,01,San Joaquín
+08,Beni,07,Mamoré,02,San Ramón
+08,Beni,07,Mamoré,03,Puerto Siles
+08,Beni,08,Iténez,01,Magdalena
+08,Beni,08,Iténez,02,Baures
+08,Beni,08,Iténez,03,Huacaraje
+08,Beni,09,Territorio Indígena Multiétnico,01,TIOC-Territorio Indígena Multiétnico
+09,Pando,01,Nicolás Suárez,01,Cobija
+09,Pando,01,Nicolás Suárez,02,Porvenir
+09,Pando,01,Nicolás Suárez,03,Bolpebra
+09,Pando,01,Nicolás Suárez,04,Bella Flor
+09,Pando,02,Manuripi,01,Puerto Rico
+09,Pando,02,Manuripi,02,San Pedro
+09,Pando,02,Manuripi,03,Filadelfia
+09,Pando,03,Madre de Dios,01,Puerto Gonzalo Moreno
+09,Pando,03,Madre de Dios,02,San Lorenzo
+09,Pando,03,Madre de Dios,03,Sena
+09,Pando,04,Abuná,01,Santa Rosa
+09,Pando,04,Abuná,02,Ingavi
+09,Pando,05,Federico Román,01,Nueva Esperanza
+09,Pando,05,Federico Román,02,Villa Nueva
+09,Pando,05,Federico Román,03,Santos Mercado
