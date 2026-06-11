@@ -76,9 +76,10 @@ class CensusStore:
     ) -> None:
         self.census_dir = census_dir
         self.con = duckdb.connect()
+        geo_path = str(geo_table).replace("'", "''")
         self.con.execute(
-            "CREATE VIEW geo AS SELECT * FROM read_csv_auto(?, all_varchar=true)",
-            [str(geo_table)],
+            "CREATE VIEW geo AS SELECT * FROM"
+            f" read_csv_auto('{geo_path}', all_varchar=true)"
         )
 
     # ----------------------------------------------------------- geografía
