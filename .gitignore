@@ -7,3 +7,6 @@ __pycache__/
 # Datos censales: son grandes e inmutables; se descargan con
 # scripts/fetch_census_data.py (la tabla geográfica en data/geo/ SÍ se versiona)
 data/census/
+
+# Artefactos de instalación
+*.egg-info/
