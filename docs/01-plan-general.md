@@ -110,12 +110,12 @@ La regla: **un viaje completo de María antes que doce módulos a medias.**
 
 | Fase | Qué se construye | Qué puede hacer la WEBAPP al terminarla |
 |---|---|---|
-| **0. Diseño** *(actual)* | Este plan + inventario de datos + planos técnicos (arquitectura, base de datos, contratos de conexión con la WEBAPP) | Nada aún — se aprueba antes de codificar |
-| **1. Cimientos** | Núcleo de Evidencia + base de datos del censo propia (etapa 1 del inventario) | Preguntar población y segmentos reales de Bolivia |
-| **2. El primer viaje** | Demografía completa + TAM/SAM/SOM + Monte Carlo + salida académica básica | Generar el capítulo de mercado completo (modo automático) y el recorrido paso a paso (modo guiado) |
-| **3. Encuestas** | Generación de cuestionarios, cálculo de muestra, importación de respuestas (Google Forms/CSV) y análisis | Todo el ciclo de encuesta dentro de la tesis |
-| **4. Competencia + sello** | Perfiles de competidores, matrices comparativas, sello de calidad | Estudio completo con sello 0–100 |
-| **5. Señales digitales** | Tendencias, mapas, redes (empezando por las fuentes con acceso oficial) | Evidencia digital sumada al estudio |
+| **0. Diseño** *(cerrado en V1 local)* | Este plan + inventario de datos + planos técnicos (arquitectura, modelo de datos, contratos de conexión) | Base de trabajo aprobable y trazable |
+| **1. Cimientos** *(implementado)* | Núcleo de Evidencia + base de datos del censo propia (etapa 1 del inventario) | Preguntar población y segmentos reales de Bolivia |
+| **2. El primer viaje** *(implementado)* | Demografía completa + TAM/SAM/SOM + Monte Carlo + salida académica básica | Generar el capítulo de mercado completo (modo automático) y el recorrido paso a paso (modo guiado) |
+| **3. Encuestas** *(implementado)* | Generación de cuestionarios, cálculo de muestra, importación de respuestas (Google Forms/CSV) y análisis | Todo el ciclo de encuesta dentro de la tesis |
+| **4. Competencia + sello** *(implementado)* | Perfiles de competidores, matrices comparativas, sello de calidad | Estudio completo con sello 0–100 |
+| **5. Señales digitales** *(implementado base)* | Tendencias, mapas, redes (empezando por las fuentes con acceso oficial) | Evidencia digital sumada al estudio |
 | **6. Expansión** | Validación de hipótesis avanzada, inferencia proxy, más países (Perú, Chile, Argentina) | Crecimiento regional |
 
 Notas sobre decisiones de alcance:
@@ -136,11 +136,11 @@ Notas sobre decisiones de alcance:
 4. Toda respuesta sale con fuente, método y confianza.
 5. Primer país: Bolivia. La receta queda lista para repetirse en otros países.
 
-## 9. Pendientes para cerrar la fase de diseño
+## 9. Pendientes posteriores al primer viaje completo
 
-- [ ] Aprobación de este plan
-- [ ] Inventario de datos verificado (documento 02)
-- [ ] Planos técnicos: arquitectura, modelo de datos, contratos de conexión
-      con la WEBAPP (requiere ver el repositorio de la WEBAPP)
-- [ ] Definición matemática del cálculo de confianza (cómo se combina la
-      confianza cuando una conclusión se apoya en varias fuentes distintas)
+- [ ] Integración real con la WEBAPP.
+- [ ] Persistencia en PostgreSQL para estudios, encuestas, evidencias y jobs.
+- [ ] Cola real de jobs async (Redis/arq) para simulaciones y reportes.
+- [ ] Exportación DOCX/PDF desde el borrador académico.
+- [ ] Definición matemática final del cálculo de confianza compuesto.
+- [ ] Revisión de producción: auth, despliegue, monitoreo y manejo de errores.

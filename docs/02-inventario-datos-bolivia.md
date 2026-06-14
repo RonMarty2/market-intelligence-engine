@@ -54,8 +54,10 @@ Verificado directamente en su repositorio:
 - **Censo 2024**: más de **11 millones de registros individuales** con
   **118 variables** (edad, sexo, educación, ocupación, características de
   vivienda, etc.).
-- **Nivel geográfico**: departamento (9), provincia y **municipio (336)**.
-  Incluye mapas (shapefiles) departamentales y municipales.
+- **Nivel geográfico**: departamento (9), provincia y **municipio (343)** en
+  el catálogo CPV-2024 usado por MIE. La capa cartográfica actual cubre 9
+  departamentos y **339 municipios**; 4 municipios especiales/TIOC no tienen
+  geometría en la fuente disponible.
 - **Extras**: diccionarios de variables, funciones de comparación entre
   censos, etiquetado de códigos a texto.
 

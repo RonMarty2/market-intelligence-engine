@@ -52,6 +52,18 @@ def row_count(path: Path) -> int | None:
     ).fetchone()[0]
 
 
+def verification_method(path: Path, item: dict) -> str | None:
+    if sha256(path) == item["sha256"]:
+        return "verificado por sha256"
+    rows = row_count(path) if path.suffix == ".parquet" else None
+    if rows is not None and rows == item.get("filas"):
+        return (
+            f"verificado por filas ({rows:,};"
+            " sha256 del manifest desfasado)"
+        )
+    return None
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -76,22 +88,16 @@ def main() -> int:
             continue
         path = DEST / name
         if path.exists():
-            print(f"  {name}: ya existe, se omite")
-            continue
-        path = download(name, DEST)
-        if sha256(path) == item["sha256"]:
-            print(f"  ✓ {name}: verificado por sha256")
-            continue
-        rows = row_count(path) if name.endswith(".parquet") else None
-        if rows is not None and rows == item.get("filas"):
-            print(
-                f"  ✓ {name}: verificado por filas ({rows:,};"
-                " sha256 del manifest desfasado)"
-            )
+            print(f"  {name}: ya existe, se verifica")
+        else:
+            path = download(name, DEST)
+        verified_by = verification_method(path, item)
+        if verified_by:
+            print(f"  [ok] {name}: {verified_by}")
             continue
         failures.append(name)
         path.rename(path.with_suffix(path.suffix + ".unverified"))
-        print(f"  ⚠ {name}: ni sha256 ni filas coinciden con el manifest")
+        print(f"  [warn] {name}: ni sha256 ni filas coinciden con el manifest")
 
     if failures:
         print(

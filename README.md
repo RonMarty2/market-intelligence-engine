@@ -19,24 +19,69 @@ automático o guiado.
 | [04 · Modelo de datos](docs/04-modelo-de-datos.md) | Entidades y almacenamiento |
 | [05 · Contratos de API](docs/05-contratos-api.md) | Cómo la WEBAPP le habla a MIE |
 
-## Estado actual (Fase 1)
+## Estado actual
 
 Funciona hoy, con datos reales del **Censo de Población y Vivienda 2024**:
 
 - `GET /v1/geo` — división política completa (9 departamentos, 343 municipios)
+- `GET /v1/geo/{code}/shape` — GeoJSON para departamentos y municipios con cobertura cartográfica
 - `POST /v1/population` — población de cualquier unidad geográfica
 - `POST /v1/segment` — segmentación con embudo de depuración paso a paso
-- `GET /inspector` — **Panel de Inspección**: el visor sin cajas negras
+- `POST /v1/visuals/population-map` — capa por municipio lista para mapas y gráficos
+- `POST /v1/visuals/population-density-map` — densidad poblacional por municipio
+- `POST /v1/visuals/market-snapshot` — paquete visual completo para la WEBAPP
+- `POST /v1/tam-sam-som` — tamaño de mercado anual en 3 escenarios
+- `POST /v1/survey/sample-size` — tamaño de muestra para encuesta
+- `POST /v1/survey/generate` — cuestionario base editable para la WEBAPP
+- `POST /v1/survey/import` — importa respuestas CSV/Google Forms y elimina columnas personales
+- `POST /v1/survey/analyze` — analiza respuestas anonimizadas: distribuciones, términos y correlaciones simples
+- `POST /v1/competition` — matriz competitiva con puntajes por precio, acceso, confianza, canales y diferenciación
+- `POST /v1/signals` — agrega señales digitales permitidas con fiabilidad declarada
+- `POST /v1/simulation` — crea job de simulación Monte Carlo con ≥10.000 corridas
+- `GET /v1/jobs/{id}` — consulta resultado de jobs como simulaciones
+- `POST /v1/validation` — sello de calidad metodológica 0–100 para una hipótesis del estudio
+- `POST /v1/report` — crea job con borrador académico editable en Markdown/secciones
+- `GET /inspector` — **Panel de Inspección**: mapa real + embudo + evidencia
 
 ## Cómo correrlo
 
+Windows (PowerShell):
+
+```powershell
+# 1. Instalar dependencias
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+
+# 2. Descargar microdatos censales (ej.: Cochabamba y Santa Cruz)
+.\.venv\Scripts\python.exe scripts\fetch_census_data.py --deps 03,07
+#    (sin --deps descarga todo el pais, ~340 MB)
+
+# 3. Levantar el servicio
+.\.venv\Scripts\uvicorn.exe mie.main:app --port 8800
+#    Visor:        http://localhost:8800/inspector
+#    Docs OpenAPI: http://localhost:8800/docs
+
+# 4. Pruebas
+.\.venv\Scripts\python.exe -m pytest tests/
+```
+
+Para regenerar las capas GeoJSON desde censosbo:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e ".[geo]"
+.\.venv\Scripts\python.exe scripts\fetch_geo_shapes.py
+```
+
+Linux/macOS:
+
 ```bash
 # 1. Instalar dependencias
-uv venv .venv && uv pip install -p .venv -e ".[dev]"
+python -m venv .venv
+.venv/bin/python -m pip install -e ".[dev]"
 
-# 2. Descargar los microdatos censales (ej.: Cochabamba y Santa Cruz)
+# 2. Descargar microdatos censales (ej.: Cochabamba y Santa Cruz)
 .venv/bin/python scripts/fetch_census_data.py --deps 03,07
-#    (sin --deps descarga todo el país, ~340 MB)
+#    (sin --deps descarga todo el pais, ~340 MB)
 
 # 3. Levantar el servicio
 .venv/bin/uvicorn mie.main:app --port 8800
@@ -45,6 +90,13 @@ uv venv .venv && uv pip install -p .venv -e ".[dev]"
 
 # 4. Pruebas
 .venv/bin/python -m pytest tests/
+```
+
+Para regenerar las capas GeoJSON desde censosbo:
+
+```bash
+.venv/bin/python -m pip install -e ".[geo]"
+.venv/bin/python scripts/fetch_geo_shapes.py
 ```
 
 Códigos de departamento: 01 Chuquisaca · 02 La Paz · 03 Cochabamba ·

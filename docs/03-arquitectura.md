@@ -76,7 +76,7 @@ documento final) y el **Panel de Inspección** (el dueño lo ve en vivo).
 | Almacén censal | Parquet (zstd) + DuckDB | Consultas analíticas sobre 11M+ registros sin cargarlos a Postgres |
 | Geografía | GeoJSON derivado de shapefiles INE | La API sirve formas listas para pintar mapas |
 | Jobs async | Redis + arq | Monte Carlo (≥10.000 simulaciones) y reportes no pueden ser síncronos |
-| Panel de Inspección | Páginas servidas por FastAPI + Leaflet (OpenStreetMap) | Visor ligero, sin framework de frontend pesado |
+| Panel de Inspección | Página servida por FastAPI + SVG propio | Visor ligero, sin framework de frontend pesado |
 
 ## 4. Modos automático y guiado: misma API
 
@@ -109,14 +109,37 @@ endpoint `POST /v1/study/run` que ejecute una receta completa.
 Interfaz web mínima **incluida en MIE**, para el dueño y el equipo (no para
 estudiantes). Permite ver y demostrar el motor sin necesidad de la WEBAPP:
 
-- **Explorador geográfico**: mapa de Bolivia navegable (departamento →
-  provincia → municipio) con población y variables del censo pintadas.
+- **Explorador geográfico**: mapa SVG del departamento seleccionado con
+  municipios pintados por población, segmento o densidad poblacional, usando
+  el mismo GeoJSON que consume la WEBAPP.
 - **Probador de segmentos**: se escribe o selecciona un caso (ej.: *"centro
   de natación en Tiquipaya"* → municipio Tiquipaya, Cochabamba) y se ve la
   **depuración en embudo**: población total → filtro de edad → filtro de
   ocupación/educación → segmento final, con la cifra en cada paso.
 - **Tarjetas de evidencia**: fuente, año, confianza y limitaciones de cada
   dato mostrado.
+- **JSON para WEBAPP**: muestra el paquete `visual_market_snapshot` que la
+  interfaz puede consumir directamente para pintar tarjetas, rankings y mapas.
+- **TAM/SAM/SOM visible**: calcula tres escenarios comerciales con ticket,
+  frecuencia, porcentaje alcanzable y captura esperada editables desde el panel.
+- **Tamaño de muestra**: calcula respuestas completas e invitaciones sugeridas
+  con confianza, margen de error y tasa esperada de respuesta editables.
+- **Cuestionario base**: muestra bloques y preguntas sugeridas para que la
+  WEBAPP las edite o exporte a un constructor de formularios.
+- **Respuestas de encuesta**: MIE importa CSV/filas anonimizadas, quita
+  columnas personales comunes y analiza distribuciones sin publicar texto
+  sensible de respuestas abiertas.
+- **Competencia**: compara perfiles enviados por la WEBAPP con una matriz de
+  precio, acceso, confianza, canales y diferenciación.
+- **Señales digitales**: agrega tendencias, mapas, búsquedas o redes que la
+  WEBAPP capture por fuentes permitidas; cada señal conserva método y
+  fiabilidad.
+- **Simulación Monte Carlo**: corre ≥10.000 escenarios con supuestos bajos,
+  esperados y altos, y devuelve p5/p50/p95 mediante flujo de job.
+- **Sello de calidad**: convierte trazabilidad, evidencia y checks
+  metodológicos en un puntaje 0–100 con problemas y recomendaciones.
+- **Salida académica**: arma un borrador editable con población, metodología,
+  resultados, limitaciones, conclusiones y fuentes trazables.
 - **Inspector de llamadas**: las últimas consultas que hizo la WEBAPP, con
   su trace completo.
 

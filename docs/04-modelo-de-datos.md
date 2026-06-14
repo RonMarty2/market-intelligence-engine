@@ -100,8 +100,9 @@ geo_unit: id, country, level (department|province|municipality),
           code (código INE), name, parent_id, geometry_ref
 ```
 
-Jerarquía: Bolivia → 9 departamentos → provincias → 336 municipios.
-`geometry_ref` apunta al GeoJSON servido por la API para pintar mapas.
+Jerarquía: Bolivia → 9 departamentos → provincias → 343 municipios en el
+catálogo CPV-2024. `geometry_ref` apunta al GeoJSON servido por la API para
+pintar mapas cuando la unidad tiene cobertura cartográfica.
 Niveles inferiores (distrito, zona) se agregan si el microdato del INE los
 trae (pendiente de verificación, ver documento 02).
 
@@ -117,7 +118,7 @@ data/census/bo/
   cpv2012/ v1/ ...
   cpv2001/ v1/ ...   (igual 1992 y 1976)
 data/geo/bo/
-  departamentos.geojson, provincias.geojson, municipios.geojson
+  departamentos.geojson, municipios.geojson
 ```
 
 - Consulta vía **DuckDB** directamente sobre Parquet (sin servidor extra).
