@@ -24,21 +24,22 @@ INSPECTOR_HTML = """<!doctype html>
   header { background:#111827; color:#fff; padding:14px 24px; }
   header h1 { margin:0; font-size:18px; letter-spacing:0; }
   header p { margin:2px 0 0; font-size:13px; color:#cbd5e1; }
-  main { max-width:1120px; margin:22px auto; padding:0 16px; display:grid; gap:16px; }
+  main { width:min(1120px, 100%); max-width:1120px; min-width:0; margin:22px auto; padding:0 16px; display:grid; grid-template-columns:minmax(0, 1fr); gap:16px; overflow-x:hidden; }
   .card { background:#fff; border:1px solid #e5e7eb; border-radius:8px; padding:16px 18px; box-shadow:0 1px 3px rgb(15 23 42 / .08); }
+  .card, .panel, .side, .mapa-wrap { min-width:0; max-width:100%; }
   .card h2 { margin:0 0 12px; font-size:15px; letter-spacing:0; }
   .fila { display:flex; flex-wrap:wrap; gap:12px; align-items:end; }
   label { font-size:12px; color:var(--gris); display:block; margin-bottom:4px; }
   select, input { padding:8px 10px; border:1px solid #cbd5e1; border-radius:6px; font-size:14px; min-width:128px; background:#fff; }
   button { background:var(--azul); color:#fff; border:0; border-radius:6px; padding:10px 16px; font-size:14px; cursor:pointer; }
   button:hover { filter:brightness(1.08); }
-  .panel { display:grid; grid-template-columns:minmax(0, 1.45fr) minmax(260px, .7fr); gap:16px; align-items:start; }
-  .mapa-wrap { min-height:470px; display:grid; grid-template-rows:auto 1fr auto; gap:10px; }
+  .panel { display:grid; grid-template-columns:minmax(0, 1fr) minmax(280px, 340px); gap:16px; align-items:start; }
+  .mapa-wrap { display:grid; grid-template-rows:auto auto auto; gap:10px; }
   .mapa-head { display:flex; justify-content:space-between; gap:12px; align-items:center; flex-wrap:wrap; }
   .mapa-head strong { font-size:14px; }
   .pill { display:inline-block; background:#e0f2fe; color:#075985; border:1px solid #bae6fd; border-radius:999px; padding:2px 9px; font-size:12px; }
-  .mapa-box { min-height:400px; border:1px solid var(--linea); border-radius:8px; background:#fbfdff; overflow:hidden; position:relative; }
-  svg { width:100%; height:100%; min-height:400px; display:block; }
+  .mapa-box { height:clamp(280px, 38vh, 380px); border:1px solid var(--linea); border-radius:8px; background:#fbfdff; overflow:hidden; position:relative; }
+  svg { width:100%; height:100%; display:block; }
   .mun { stroke:#334155; stroke-width:.35; vector-effect:non-scaling-stroke; cursor:pointer; transition:opacity .12s ease, stroke-width .12s ease; }
   .mun:hover { opacity:.86; stroke:#020617; stroke-width:1; }
   .mun.selected { stroke:#f59e0b; stroke-width:1.8; }
@@ -65,8 +66,8 @@ INSPECTOR_HTML = """<!doctype html>
   .barra > div { height:100%; background:linear-gradient(90deg, var(--azul), var(--verde)); border-radius:7px; }
   .evidencia { font-size:13px; line-height:1.5; border-left:4px solid var(--verde); background:#ecfdf5; padding:10px 14px; border-radius:0 8px 8px 0; }
   .json-toolbar { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:10px; flex-wrap:wrap; }
-  .json-box { max-height:420px; overflow:auto; background:#0f172a; color:#dbeafe; border-radius:8px; padding:14px; font-size:12px; line-height:1.5; }
-  .json-box code { white-space:pre; font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace; }
+  .json-box { max-width:100%; max-height:420px; overflow:auto; background:#0f172a; color:#dbeafe; border-radius:8px; padding:14px; font-size:12px; line-height:1.5; }
+  .json-box code { white-space:pre-wrap; overflow-wrap:anywhere; font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace; }
   button.secundario { background:#334155; }
   .tam-grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; }
   .tam-card { border:1px solid #dbeafe; background:#f8fbff; border-radius:8px; padding:12px; display:grid; gap:7px; }
@@ -99,7 +100,7 @@ INSPECTOR_HTML = """<!doctype html>
     .sample-grid { grid-template-columns:1fr; }
     .analysis-grid { grid-template-columns:1fr; }
     .seal { grid-template-columns:1fr; }
-    .mapa-box, svg { min-height:340px; }
+    .mapa-box { height:340px; }
   }
 </style>
 </head>
@@ -146,7 +147,7 @@ INSPECTOR_HTML = """<!doctype html>
         <span class="pill" id="version"></span>
       </div>
       <div class="mapa-box">
-        <svg id="mapSvg" viewBox="0 0 780 430" role="img" aria-label="Mapa de municipios"></svg>
+        <svg id="mapSvg" viewBox="0 0 780 430" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Mapa de municipios"></svg>
         <div class="map-empty" id="mapEmpty">Calculando capa geografica...</div>
       </div>
       <div class="leyenda">
@@ -284,7 +285,7 @@ INSPECTOR_HTML = """<!doctype html>
 const $ = id => document.getElementById(id);
 const fmt = n => Number(n || 0).toLocaleString('es-BO');
 const fmtDecimal = n => Number(n || 0).toLocaleString('es-BO', {maximumFractionDigits:2});
-const W = 780, H = 430, PAD = 18;
+const W = 780, H = 430, PAD = 64;
 let GEO = [];
 let selectedCode = null;
 let latestSnapshotText = '';

@@ -45,6 +45,31 @@ Funciona hoy, con datos reales del **Censo de Población y Vivienda 2024**:
 
 ## Cómo correrlo
 
+### Uso visual con doble clic (Windows)
+
+Para probar MIE sin vincularlo a la WEBAPP/SaaS:
+
+1. Haz doble clic en `Abrir Panel MIE.bat`.
+2. Espera a que instale/prepare dependencias locales si es la primera vez.
+3. Se abrirá el Panel de Inspección en el navegador.
+
+Para actualizar desde GitHub y abrir en un solo paso:
+
+1. Haz doble clic en `Actualizar y Abrir Panel MIE.bat`.
+
+Para cerrar el servidor local cuando termines:
+
+1. Haz doble clic en `Cerrar Panel MIE.bat`.
+
+Notas:
+
+- MIE sigue usando una API local internamente, pero queda limitada a
+  `127.0.0.1`; no publica nada en internet.
+- Los logs del servidor local quedan en `.mie-runtime/`.
+- El panel visual disponible es el mismo que consumiría la WEBAPP después.
+
+### Uso técnico
+
 Windows (PowerShell):
 
 ```powershell
