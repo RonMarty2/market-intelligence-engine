@@ -19,6 +19,11 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
+from mie.census.catalog import (
+    census_catalog as build_census_catalog,
+    variable_categories,
+    variables as census_variables_list,
+)
 from mie.census.store import (
     DATASET_VERSION,
     CensusError,
@@ -264,6 +269,34 @@ class PopulationMapRequest(BaseModel):
     filters: list[SegmentFilter] = []
 
 
+class CensusAggregateRequest(BaseModel):
+    year: int = 2024
+    table: str = "personas"
+    geo_level: str = "municipal"
+    geo: GeoQuery | None = None
+    variable: str | None = None
+    aggregation: str = "conteo"
+    category: int | float | str | None = None
+    filters: list[SegmentFilter] = []
+    ranking: bool = True
+    include_map: bool = False
+    classification: str = "quantiles"
+
+
+class CensusAcademicSummaryRequest(BaseModel):
+    title: str | None = None
+    result: dict[str, Any] | None = None
+    aggregate: CensusAggregateRequest | None = None
+
+
+class CensusTimeSeriesRequest(BaseModel):
+    years: list[int] = Field(default=[1976, 1992, 2001, 2012, 2024], min_length=2)
+    table: str = "personas"
+    variable: str = Field(min_length=1)
+    geo_level: str = "departamental"
+    geo: GeoQuery | None = None
+
+
 class VisualSnapshotRequest(BaseModel):
     geo: GeoQuery
     census: str = "cpv2024"
@@ -437,6 +470,85 @@ def _check_census(census: str) -> None:
             status_code=400,
             detail=f"Censo no disponible aún: {census!r}. Disponible: cpv2024.",
         )
+
+
+def _aggregate_from_request(request: CensusAggregateRequest) -> dict[str, Any]:
+    return store().aggregate(
+        year=request.year,
+        table=request.table,
+        geo_level=request.geo_level,
+        geo=request.geo.as_dict() if request.geo else None,
+        variable=request.variable,
+        aggregation=request.aggregation,
+        category=request.category,
+        filters=[census_filter.as_dict() for census_filter in request.filters],
+        ranking=request.ranking,
+        include_map=request.include_map,
+        classification=request.classification,
+    )
+
+
+def _markdown_table(rows: list[dict[str, Any]], limit: int = 8) -> str:
+    if not rows:
+        return "| Unidad | Valor |\n|---|---:|"
+    visible = rows[:limit]
+    lines = ["| Unidad | Valor | Registros |", "|---|---:|---:|"]
+    for row in visible:
+        lines.append(
+            f"| {row.get('label', row.get('code', 'Unidad'))} |"
+            f" {row.get('value', '')} | {row.get('records', '')} |"
+        )
+    return "\n".join(lines)
+
+
+def _census_academic_summary(
+    result: dict[str, Any], title: str | None
+) -> dict[str, Any]:
+    rows = result.get("rows") or result.get("ranking") or []
+    first = rows[0] if rows else {}
+    variable = result.get("variable") or {}
+    variable_label = variable.get("label") or "la variable censal seleccionada"
+    aggregation = result.get("aggregation", "agregacion")
+    scope = result.get("scope", {}).get("label", "Bolivia")
+    heading = title or f"Resultado censal: {variable_label}"
+    top_label = first.get("label", "la unidad con mayor valor")
+    top_value = first.get("value", "sin valor")
+    paragraph = (
+        f"Para {scope}, el CPV-2024 permite analizar {variable_label.lower()} "
+        f"mediante {aggregation}. En el resultado tabular, {top_label} presenta "
+        f"el valor principal observado ({top_value}), calculado directamente "
+        "sobre microdatos censales locales y no como estimacion generativa."
+    )
+    method = (
+        "El calculo agrupa registros censales por el nivel geografico solicitado, "
+        "aplica filtros declarados y devuelve ranking, metadatos, fuente y "
+        "limitaciones para que la WEBAPP pueda justificar la cifra en un documento."
+    )
+    citation = (
+        "Instituto Nacional de Estadistica de Bolivia, Censo de Poblacion y "
+        "Vivienda 2024; microdatos en formato Parquet distribuidos por "
+        "censosbo/Lab TecnoSocial."
+    )
+    limitations = result.get("limitations") or [
+        "El censo mide caracteristicas poblacionales; no mide demanda ni intencion de compra."
+    ]
+    ready_block = (
+        f"### {heading}\n\n{paragraph}\n\n"
+        f"{_markdown_table(rows)}\n\n"
+        f"**Interpretacion metodologica.** {method}\n\n"
+        f"**Fuente sugerida.** {citation}\n\n"
+        f"**Limitaciones.** {' '.join(limitations)}"
+    )
+    return {
+        "summary_type": "census_academic_summary",
+        "title": heading,
+        "paragraph": paragraph,
+        "markdown_table": _markdown_table(rows),
+        "methodological_interpretation": method,
+        "suggested_citation": citation,
+        "limitations": limitations,
+        "ready_block": ready_block,
+    }
 
 
 def _geo_result(unit: GeoUnit) -> dict[str, Any]:
@@ -2639,6 +2751,189 @@ def geo_shape(code: str) -> Envelope:
             ),
         ],
         evidence=[GEOGRAPHY_EVIDENCE],
+        meta=Meta(dataset_version=DATASET_VERSION),
+    )
+
+
+@app.get("/v1/census/catalog")
+def census_catalog() -> Envelope:
+    catalog = build_census_catalog()
+    return Envelope(
+        result=catalog,
+        trace=[
+            TraceStep(
+                paso=1,
+                accion="Construir catalogo censal MIE",
+                salida=f"{len(catalog['available_years'])} anios censales",
+                fuente="Inventario interno basado en INE Bolivia y censosbo",
+            )
+        ],
+        evidence=[CENSUS_EVIDENCE],
+        meta=Meta(dataset_version=DATASET_VERSION),
+    )
+
+
+@app.get("/v1/census/variables")
+def census_variables(
+    year: int = 2024,
+    table: str = "personas",
+    search: str | None = None,
+) -> Envelope:
+    items = census_variables_list(year=year, table=table, search=search)
+    return Envelope(
+        result={
+            "year": year,
+            "table": table,
+            "search": search,
+            "variables": items,
+            "count": len(items),
+            "status": "active" if items else "empty_or_not_active_yet",
+        },
+        trace=[
+            TraceStep(
+                paso=1,
+                accion="Consultar diccionario censal disponible",
+                entrada=f"year={year}, table={table}, search={search}",
+                salida=f"{len(items)} variables",
+            )
+        ],
+        evidence=[CENSUS_EVIDENCE],
+        meta=Meta(dataset_version=DATASET_VERSION),
+    )
+
+
+@app.get("/v1/census/variables/{variable}/categories")
+def census_variable_categories(
+    variable: str,
+    year: int = 2024,
+    table: str = "personas",
+) -> Envelope:
+    try:
+        categories = variable_categories(variable, year=year, table=table)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+
+    return Envelope(
+        result={
+            "year": year,
+            "table": table,
+            "variable": variable,
+            "categories": categories,
+            "count": len(categories),
+        },
+        trace=[
+            TraceStep(
+                paso=1,
+                accion="Buscar categorias de variable censal",
+                entrada=variable,
+                salida=f"{len(categories)} categorias",
+            )
+        ],
+        evidence=[CENSUS_EVIDENCE],
+        meta=Meta(dataset_version=DATASET_VERSION),
+    )
+
+
+@app.post("/v1/census/aggregate")
+def census_aggregate(req: CensusAggregateRequest) -> Envelope:
+    try:
+        result = _aggregate_from_request(req)
+    except CensusError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+    return Envelope(
+        result=result,
+        trace=[
+            TraceStep(
+                paso=1,
+                accion="Validar anio, tabla, variable y agregacion",
+                entrada=f"{req.year}/{req.table}/{req.variable}/{req.aggregation}",
+                salida="consulta aceptada",
+            ),
+            TraceStep(
+                paso=2,
+                accion="Aplicar filtros y scope geografico",
+                entrada=str(req.geo.as_dict() if req.geo else {"country": "BO"}),
+                salida=f"{len(req.filters)} filtros",
+            ),
+            TraceStep(
+                paso=3,
+                accion="Ejecutar agregacion censal generica",
+                salida=f"{len(result['rows'])} filas",
+                fuente="DuckDB sobre Parquet local",
+            ),
+            TraceStep(
+                paso=4,
+                accion="Preparar ranking y capa visual opcional",
+                salida=result.get("visual_type", "tabla"),
+            ),
+        ],
+        evidence=[CENSUS_EVIDENCE],
+        meta=Meta(dataset_version=DATASET_VERSION),
+    )
+
+
+@app.post("/v1/census/academic-summary")
+def census_academic_summary(req: CensusAcademicSummaryRequest) -> Envelope:
+    if req.aggregate is None and req.result is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Envia 'aggregate' para calcular o 'result' para resumir.",
+        )
+    try:
+        aggregate_result = (
+            _aggregate_from_request(req.aggregate)
+            if req.aggregate is not None
+            else req.result
+        )
+    except CensusError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+    summary = _census_academic_summary(aggregate_result or {}, req.title)
+    return Envelope(
+        result=summary,
+        trace=[
+            TraceStep(
+                paso=1,
+                accion="Recibir o calcular resultado censal",
+                salida="resultado disponible",
+            ),
+            TraceStep(
+                paso=2,
+                accion="Convertir tabla censal a bloque academico",
+                salida="parrafo, tabla markdown, cita y limitaciones",
+            ),
+        ],
+        evidence=[CENSUS_EVIDENCE, REPORT_EVIDENCE],
+        meta=Meta(dataset_version=DATASET_VERSION),
+    )
+
+
+@app.post("/v1/census/timeseries")
+def census_timeseries(req: CensusTimeSeriesRequest) -> Envelope:
+    return Envelope(
+        result={
+            "status": "not_supported_yet",
+            "requested_years": req.years,
+            "table": req.table,
+            "variable": req.variable,
+            "geo_level": req.geo_level,
+            "geo": req.geo.as_dict() if req.geo else None,
+            "explanation": (
+                "La comparacion temporal requiere armonizar variables entre "
+                "1976, 1992, 2001, 2012 y 2024. La estructura de contrato queda "
+                "lista, pero MIE todavia no mezcla series historicas en produccion."
+            ),
+        },
+        trace=[
+            TraceStep(
+                paso=1,
+                accion="Registrar solicitud de serie temporal censal",
+                entrada=f"{req.years} / {req.variable}",
+                salida="not_supported_yet",
+            )
+        ],
+        evidence=[CENSUS_EVIDENCE],
         meta=Meta(dataset_version=DATASET_VERSION),
     )
 

@@ -154,6 +154,40 @@ def test_api_geo_envuelto(client):
     assert len(data["result"]["departments"]) == 9
 
 
+def test_api_catalogo_censal_ampliado(client):
+    data = client.get("/v1/census/catalog").json()
+    result = data["result"]
+    assert result["available_years"] == [1976, 1992, 2001, 2012, 2024]
+    assert result["active_year"] == 2024
+    tables_2024 = {
+        table["name"]: table
+        for year in result["years"]
+        if year["year"] == 2024
+        for table in year["tables"]
+    }
+    assert tables_2024["personas"]["status"] == "active"
+    assert "viviendas" in tables_2024
+    assert data["trace"]
+    assert data["evidence"]
+
+
+def test_api_diccionario_variables_busqueda(client):
+    data = client.get(
+        "/v1/census/variables",
+        params={"year": 2024, "table": "personas", "search": "educa"},
+    ).json()
+    variables = data["result"]["variables"]
+    assert data["result"]["count"] >= 1
+    assert any(item["name"] == "p41a_nivel" for item in variables)
+    assert all(item["year"] == 2024 for item in variables)
+
+
+def test_api_categorias_variable(client):
+    data = client.get("/v1/census/variables/sexo/categories").json()
+    assert data["result"]["categories"] == {"1": "Mujer", "2": "Hombre"}
+    assert data["trace"][0]["accion"] == "Buscar categorias de variable censal"
+
+
 def test_api_shape_departamento(client):
     response = client.get("/v1/geo/BO-03/shape")
     assert response.status_code == 200
@@ -288,6 +322,135 @@ def test_api_capa_densidad_lista_para_mapa(client):
     assert tiquipaya["value"] == tiquipaya["density_per_km2"]
     assert len(data["trace"]) == 4
     assert len(data["evidence"]) == 2
+
+
+@needs_dep03
+def test_api_agregacion_censal_conteo_municipal(client):
+    response = client.post(
+        "/v1/census/aggregate",
+        json={
+            "year": 2024,
+            "table": "personas",
+            "geo_level": "municipal",
+            "geo": {"department": "Cochabamba"},
+            "aggregation": "conteo",
+            "include_map": True,
+        },
+    )
+    assert response.status_code == 200
+    data = response.json()
+    result = data["result"]
+    tiquipaya = next(item for item in result["rows"] if "Tiquipaya" in item["label"])
+    assert result["aggregation"] == "conteo"
+    assert result["visual_type"] == "choropleth"
+    assert result["map"]["encoding"]["join_key"] == "code"
+    assert tiquipaya["value"] == 61840
+    assert len(data["trace"]) == 4
+    assert data["evidence"]
+
+
+@needs_dep03
+def test_api_agregacion_porcentaje_categoria(client):
+    response = client.post(
+        "/v1/census/aggregate",
+        json={
+            "year": 2024,
+            "table": "personas",
+            "geo_level": "municipal",
+            "geo": {"code": "BO-03-09-03"},
+            "variable": "sexo",
+            "aggregation": "porcentaje_categoria",
+            "category": "mujer",
+        },
+    )
+    assert response.status_code == 200
+    result = response.json()["result"]
+    assert result["aggregation"] == "porcentaje_categoria"
+    assert result["rows"][0]["code"] == "BO-03-09-03"
+    assert 0 < result["rows"][0]["value"] < 100
+
+
+@needs_dep03
+def test_api_agregacion_media_con_mapa(client):
+    response = client.post(
+        "/v1/census/aggregate",
+        json={
+            "year": 2024,
+            "table": "personas",
+            "geo_level": "municipal",
+            "geo": {"department": "Cochabamba"},
+            "variable": "edad",
+            "aggregation": "media",
+            "include_map": True,
+            "classification": "intervalos_iguales",
+        },
+    )
+    assert response.status_code == 200
+    result = response.json()["result"]
+    assert result["variable"]["name"] == "p26_edad"
+    assert result["map"]["legend"]["classification"]["method"] == "intervalos_iguales"
+    assert result["map"]["legend"]["max"] > 0
+
+
+def test_api_agregacion_rechaza_variable_inexistente(client):
+    response = client.post(
+        "/v1/census/aggregate",
+        json={
+            "year": 2024,
+            "table": "personas",
+            "geo_level": "municipal",
+            "variable": "ingresos",
+            "aggregation": "media",
+        },
+    )
+    assert response.status_code == 400
+    assert "Variable censal no encontrada" in response.json()["detail"]
+
+
+def test_api_agregacion_rechaza_tabla_no_activa(client):
+    response = client.post(
+        "/v1/census/aggregate",
+        json={
+            "year": 2012,
+            "table": "personas",
+            "geo_level": "departamental",
+            "aggregation": "conteo",
+        },
+    )
+    assert response.status_code == 400
+    assert "aun no esta activa" in response.json()["detail"]
+
+
+@needs_dep03
+def test_api_resumen_academico_censal(client):
+    response = client.post(
+        "/v1/census/academic-summary",
+        json={
+            "title": "Edad promedio municipal",
+            "aggregate": {
+                "year": 2024,
+                "table": "personas",
+                "geo_level": "municipal",
+                "geo": {"code": "BO-03-09-03"},
+                "variable": "edad",
+                "aggregation": "media",
+            },
+        },
+    )
+    assert response.status_code == 200
+    result = response.json()["result"]
+    assert "CPV-2024" in result["paragraph"]
+    assert "| Unidad | Valor | Registros |" in result["markdown_table"]
+    assert "Fuente sugerida" in result["ready_block"]
+
+
+def test_api_timeseries_declara_no_soportado(client):
+    response = client.post(
+        "/v1/census/timeseries",
+        json={"variable": "nivel_educativo", "years": [2012, 2024]},
+    )
+    assert response.status_code == 200
+    assert response.json()["result"]["status"] == "not_supported_yet"
 
 
 @needs_dep03

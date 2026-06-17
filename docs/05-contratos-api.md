@@ -933,3 +933,112 @@ De aquí el flujo sigue con los mismos patrones:
    para no duplicar respuestas.
 4. El contrato completo se publicará como **OpenAPI** generado por FastAPI;
    este documento fija las decisiones de diseño.
+
+## 5. Motor censal genérico
+
+Esta sección agrega la capa tipo “Q-CensosBo para SaaS”, con código propio y
+salida JSON para WEBAPP.
+
+### 5.1. Catálogo censal
+
+`GET /v1/census/catalog`
+
+Devuelve años, tablas, niveles geográficos y estado de disponibilidad. La
+arquitectura contempla 1976, 1992, 2001, 2012 y 2024; la consulta operativa
+inicial está activa para `2024/personas`.
+
+### 5.2. Diccionario de variables
+
+`GET /v1/census/variables?year=2024&table=personas&search=educa`
+
+Respuesta resumida:
+
+```json
+{
+  "result": {
+    "year": 2024,
+    "table": "personas",
+    "variables": [
+      {
+        "name": "p41a_nivel",
+        "aliases": ["nivel_educativo", "educacion"],
+        "label": "Nivel educativo",
+        "type": "categorica"
+      }
+    ]
+  }
+}
+```
+
+`GET /v1/census/variables/{variable}/categories` devuelve códigos y etiquetas
+cuando la variable ya tiene categorías incorporadas.
+
+### 5.3. Agregación censal
+
+`POST /v1/census/aggregate`
+
+Petición:
+
+```json
+{
+  "year": 2024,
+  "table": "personas",
+  "geo_level": "municipal",
+  "geo": { "department": "Cochabamba" },
+  "variable": "edad",
+  "aggregation": "media",
+  "include_map": true,
+  "classification": "intervalos_iguales"
+}
+```
+
+Respuesta resumida:
+
+```json
+{
+  "result": {
+    "census_engine": "mie_census_engine",
+    "year": 2024,
+    "table": "personas",
+    "geo_level": "municipal",
+    "aggregation": "media",
+    "rows": [
+      {
+        "rank": 1,
+        "code": "BO-03-09-03",
+        "label": "Tiquipaya, Cochabamba",
+        "value": 29.4,
+        "records": 61840
+      }
+    ],
+    "map": {
+      "visual_type": "choropleth",
+      "encoding": {
+        "join_key": "code",
+        "value_field": "value",
+        "shape_url_field": "shape_url"
+      }
+    }
+  },
+  "trace": [],
+  "evidence": []
+}
+```
+
+Agregaciones permitidas: `conteo`, `media`, `mediana`, `suma`,
+`desviacion_estandar`, `moda` y `porcentaje_categoria`.
+
+### 5.4. Resumen académico censal
+
+`POST /v1/census/academic-summary`
+
+Puede recibir un resultado ya calculado o un bloque `aggregate`. Devuelve
+párrafo académico, tabla Markdown, interpretación metodológica, cita sugerida,
+limitaciones y bloque listo para WEBAPP.
+
+### 5.5. Comparación temporal
+
+`POST /v1/census/timeseries`
+
+El contrato existe y responde `not_supported_yet` hasta que MIE tenga
+armonización real de variables entre censos.

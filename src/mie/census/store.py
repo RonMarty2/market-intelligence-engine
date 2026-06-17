@@ -15,6 +15,12 @@ from typing import Any
 
 import duckdb
 
+from mie.census.catalog import (
+    category_code,
+    validate_year_table,
+    variable_by_name,
+)
+
 DATASET_VERSION = "bo/cpv2024/v1"
 GEO_TABLE = Path("data/geo/bo/geo_bolivia_cpv2024.csv")
 CENSUS_DIR = Path("data/census/bo/cpv2024/v1")
@@ -389,3 +395,282 @@ class CensusStore:
                 "method": "intensidad normalizada contra el municipio mayor",
             },
         }
+
+    # ---------------------------------------------------- agregador generico
+
+    def _persona_source(self, geo_unit: GeoUnit | None) -> tuple[str, str]:
+        if geo_unit:
+            return str(self._persona_file(geo_unit)), geo_unit.label
+
+        files = sorted(self.census_dir.glob("persona_dep*.parquet"))
+        if not files:
+            raise CensusError(
+                "No hay microdatos CPV-2024 descargados."
+                " Ejecuta: python scripts/fetch_census_data.py"
+            )
+        return str(self.census_dir / "persona_dep*.parquet"), "archivos locales descargados"
+
+    def _aggregate_expression(
+        self,
+        aggregation: str,
+        variable: dict[str, Any] | None,
+        category: Any | None,
+    ) -> tuple[str, list[Any], str]:
+        normalized = aggregation.lower()
+        if normalized in {"conteo", "count"}:
+            return "count(*)", [], "conteo"
+        if variable is None:
+            raise CensusError(
+                f"La agregacion {aggregation!r} necesita una variable censal."
+            )
+
+        column = variable["name"]
+        numeric = f"CAST({column} AS DOUBLE)"
+        if normalized in {"media", "avg", "promedio"}:
+            return f"avg({numeric})", [], "media"
+        if normalized in {"mediana", "median"}:
+            return f"median({numeric})", [], "mediana"
+        if normalized in {"suma", "sum"}:
+            return f"sum({numeric})", [], "suma"
+        if normalized in {
+            "desviacion_estandar",
+            "desviacion",
+            "stddev",
+            "std",
+        }:
+            return f"stddev_samp({numeric})", [], "desviacion_estandar"
+        if normalized in {"moda", "mode"}:
+            return f"mode({column})", [], "moda"
+        if normalized in {"porcentaje_categoria", "porcentaje", "percent"}:
+            if category is None:
+                raise CensusError(
+                    "La agregacion porcentaje_categoria necesita 'category'."
+                )
+            code = category_code(variable, category)
+            return (
+                f"100.0 * sum(CASE WHEN CAST({column} AS VARCHAR) = ?"
+                " THEN 1 ELSE 0 END) / nullif(count(*), 0)",
+                [code],
+                "porcentaje_categoria",
+            )
+
+        raise CensusError(
+            "Agregacion no soportada: "
+            f"{aggregation!r}. Usa conteo, media, mediana, suma, "
+            "desviacion_estandar, moda o porcentaje_categoria."
+        )
+
+    def _aggregate_scope(
+        self, geo: dict[str, str] | None
+    ) -> tuple[GeoUnit | None, str, list[Any], dict[str, Any]]:
+        if not geo:
+            return None, "1=1", [], {"code": "BO", "label": "Bolivia"}
+        unit = self.resolve_geo(geo)
+        where, params = self._geo_where(unit)
+        where = where.replace("iprov = ?", "persons.iprov = ?").replace(
+            "imun = ?", "persons.imun = ?"
+        )
+        return unit, where, params, {
+            "code": unit.code,
+            "label": unit.label,
+            "department": unit.nombre_dep,
+            "province": unit.nombre_prov,
+            "municipality": unit.nombre_mun,
+        }
+
+    def _group_sql(self, geo_level: str) -> tuple[str, str, str]:
+        normalized = geo_level.lower()
+        if normalized in {"nacional", "national", "pais", "país"}:
+            return (
+                "'BO' AS code, 'Bolivia' AS label",
+                "",
+                "code, label",
+            )
+        if normalized in {"departamental", "department", "departamento"}:
+            return (
+                "'BO-' || base.idep AS code,"
+                " any_value(base.nombre_dep) AS label",
+                "base.idep",
+                "code, label",
+            )
+        if normalized in {"municipal", "municipality", "municipio"}:
+            return (
+                "'BO-' || base.idep || '-' || base.iprov || '-' || base.imun AS code,"
+                " any_value(base.nombre_mun || ', ' || base.nombre_dep) AS label,"
+                " any_value(base.nombre_dep) AS department,"
+                " any_value(base.nombre_prov) AS province,"
+                " any_value(base.nombre_mun) AS municipality",
+                "base.idep, base.iprov, base.imun",
+                "code, label, department, province, municipality",
+            )
+        raise CensusError(
+            f"Nivel geografico no soportado: {geo_level!r}."
+            " Usa nacional, departamental o municipal."
+        )
+
+    def _classification(
+        self, values: list[float], method: str, classes: int = 5
+    ) -> dict[str, Any]:
+        clean = sorted(value for value in values if value is not None)
+        if not clean:
+            return {"method": method, "breaks": []}
+
+        normalized = method.lower()
+        if normalized in {"intervalos_iguales", "equal_interval"}:
+            low, high = clean[0], clean[-1]
+            step = (high - low) / classes if high != low else 0
+            breaks = [round(low + step * index, 4) for index in range(classes + 1)]
+            return {"method": "intervalos_iguales", "breaks": breaks}
+
+        if normalized in {"natural_breaks", "jenks"}:
+            normalized = "quantiles"
+
+        breaks = []
+        for index in range(classes + 1):
+            position = round((len(clean) - 1) * index / classes)
+            breaks.append(round(clean[position], 4))
+        return {"method": "quantiles", "breaks": breaks}
+
+    def aggregate(
+        self,
+        *,
+        year: int,
+        table: str,
+        geo_level: str,
+        geo: dict[str, str] | None,
+        variable: str | None,
+        aggregation: str,
+        category: Any | None,
+        filters: list[dict[str, Any]],
+        ranking: bool,
+        include_map: bool,
+        classification: str,
+    ) -> dict[str, Any]:
+        try:
+            validate_year_table(year, table)
+        except ValueError as exc:
+            raise CensusError(str(exc)) from exc
+
+        variable_meta = variable_by_name(variable, year, table) if variable else None
+        if variable and variable_meta is None:
+            raise CensusError(f"Variable censal no encontrada: {variable!r}.")
+
+        expression, expression_params, metric = self._aggregate_expression(
+            aggregation, variable_meta, category
+        )
+        scope_unit, scope_where, scope_params, scope_payload = self._aggregate_scope(
+            geo
+        )
+        source_path, source_label = self._persona_source(scope_unit)
+
+        where = scope_where
+        params: list[Any] = [*scope_params]
+        filter_descriptions = []
+        for census_filter in filters:
+            condition, filter_params, description = self._filter_condition(
+                census_filter
+            )
+            where += f" AND {condition}"
+            params += filter_params
+            filter_descriptions.append(description)
+
+        select_geo, group_by, order_fields = self._group_sql(geo_level)
+        group_clause = f" GROUP BY {group_by}" if group_by else ""
+        order_clause = " ORDER BY value DESC NULLS LAST, label"
+        with self._lock:
+            rows = self.con.execute(
+                "WITH base AS ("
+                " SELECT persons.*, geo.nombre_dep, geo.nombre_prov, geo.nombre_mun"
+                " FROM read_parquet(?) persons"
+                " LEFT JOIN geo"
+                " ON geo.idep = persons.idep"
+                " AND geo.iprov = persons.iprov"
+                " AND geo.imun = persons.imun"
+                f" WHERE {where}"
+                ")"
+                f" SELECT {select_geo}, {expression} AS value, count(*) AS records"
+                " FROM base"
+                f"{group_clause}"
+                f"{order_clause}",
+                [source_path, *params, *expression_params],
+            ).fetchall()
+
+        columns = [column.strip() for column in order_fields.split(", ")]
+        table_rows = []
+        numeric_values = []
+        for rank, row in enumerate(rows, start=1):
+            payload = dict(zip(columns, row[: len(columns)]))
+            value = row[len(columns)]
+            records = row[len(columns) + 1]
+            if isinstance(value, float):
+                value = round(value, 6)
+            numeric_value = float(value) if isinstance(value, int | float) else 0.0
+            numeric_values.append(numeric_value)
+            table_rows.append(
+                {
+                    "rank": rank,
+                    **payload,
+                    "value": value,
+                    "records": int(records),
+                }
+            )
+
+        max_value = max(numeric_values, default=0)
+        for item, numeric_value in zip(table_rows, numeric_values):
+            item["intensity"] = round(numeric_value / max_value, 6) if max_value else 0
+            if item.get("code", "").startswith("BO-") and item["code"].count("-") == 3:
+                item["shape_url"] = f"/v1/geo/{item['code']}/shape"
+            elif item.get("code", "").startswith("BO-") and item["code"].count("-") == 1:
+                item["shape_url"] = f"/v1/geo/{item['code']}/shape"
+
+        result: dict[str, Any] = {
+            "census_engine": "mie_census_engine",
+            "year": year,
+            "table": table,
+            "geo_level": geo_level,
+            "scope": scope_payload,
+            "variable": variable_meta,
+            "aggregation": metric,
+            "category": category,
+            "filters_applied": filter_descriptions,
+            "source_scope": source_label,
+            "rows": table_rows,
+            "ranking": table_rows if ranking else [],
+            "metadata": {
+                "row_count": len(table_rows),
+                "value_field": "value",
+                "join_key": "code",
+                "classification": classification,
+            },
+            "limitations": [
+                "Consulta operativa inicial limitada a CPV-2024/personas.",
+                "Si no estan descargados todos los departamentos, el nivel nacional usa solo archivos locales disponibles.",
+            ],
+            "source": "INE Bolivia CPV-2024; microdatos Parquet distribuidos por censosbo/Lab TecnoSocial.",
+            "method": "Agregacion DuckDB sobre microdatos censales locales con filtros declarados.",
+            "confidence": 92,
+        }
+
+        if include_map:
+            result["visual_type"] = "choropleth"
+            result["map"] = {
+                "visual_type": "choropleth",
+                "geo_level": geo_level,
+                "items": table_rows,
+                "encoding": {
+                    "join_key": "code",
+                    "value_field": "value",
+                    "label_field": "label",
+                    "intensity_field": "intensity",
+                    "shape_url_field": "shape_url",
+                },
+                "legend": {
+                    "min": min(numeric_values, default=0),
+                    "max": max_value,
+                    "classification": self._classification(
+                        numeric_values, classification
+                    ),
+                    "color_scale": ["#dbeafe", "#38bdf8", "#059669"],
+                },
+            }
+        return result

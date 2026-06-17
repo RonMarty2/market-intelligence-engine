@@ -18,6 +18,7 @@ automático o guiado.
 | [03 · Arquitectura](docs/03-arquitectura.md) | Componentes, stack, el Panel de Inspección |
 | [04 · Modelo de datos](docs/04-modelo-de-datos.md) | Entidades y almacenamiento |
 | [05 · Contratos de API](docs/05-contratos-api.md) | Cómo la WEBAPP le habla a MIE |
+| [06 · Motor censal](docs/06-census-engine.md) | Catálogo, diccionario, agregaciones y diferencia con Q-CensosBo |
 
 ## Estado actual
 
@@ -25,6 +26,12 @@ Funciona hoy, con datos reales del **Censo de Población y Vivienda 2024**:
 
 - `GET /v1/geo` — división política completa (9 departamentos, 343 municipios)
 - `GET /v1/geo/{code}/shape` — GeoJSON para departamentos y municipios con cobertura cartográfica
+- `GET /v1/census/catalog` — catálogo censal preparado para 1976, 1992, 2001, 2012 y 2024
+- `GET /v1/census/variables` — diccionario de variables consultable por año, tabla y búsqueda
+- `GET /v1/census/variables/{variable}/categories` — categorías legibles de variables categóricas
+- `POST /v1/census/aggregate` — agregaciones censales genéricas: conteo, media, mediana, suma, desviación, moda y porcentaje de categoría
+- `POST /v1/census/academic-summary` — bloque académico breve a partir de un resultado censal
+- `POST /v1/census/timeseries` — contrato de comparación temporal, actualmente `not_supported_yet` hasta armonizar variables
 - `POST /v1/population` — población de cualquier unidad geográfica
 - `POST /v1/segment` — segmentación con embudo de depuración paso a paso
 - `POST /v1/visuals/population-map` — capa por municipio lista para mapas y gráficos
@@ -134,3 +141,6 @@ Códigos de departamento: 01 Chuquisaca · 02 La Paz · 03 Cochabamba ·
 - **Distribución de microdatos**: [censosbo](https://github.com/lab-tecnosocial/censosbo)
   de Lab TecnoSocial (Alex Ojeda Copa), licencia MIT. Gracias por abrir este
   trabajo.
+- **Benchmark funcional**: [Q-CensosBo](https://github.com/lab-tecnosocial/q-censosbo)
+  de Lab TecnoSocial, licencia GPL-3.0. Se usa solo como referencia de producto
+  y experiencia; MIE no copia su código.
