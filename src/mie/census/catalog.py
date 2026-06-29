@@ -223,14 +223,26 @@ VARIABLES_2024_PERSONAS: list[dict[str, Any]] = [
 def census_catalog() -> dict[str, Any]:
     years = []
     for year, payload in sorted(CENSUS_CATALOG.items()):
+        tables = []
+        for name, table in payload["tables"].items():
+            table_payload = {"name": name, **table}
+            if year == SUPPORTED_YEAR and name == SUPPORTED_TABLE:
+                table_payload["variable_count"] = len(VARIABLES_2024_PERSONAS)
+                table_payload["variables"] = [
+                    {
+                        "name": variable["name"],
+                        "aliases": variable.get("aliases", []),
+                        "label": variable["label"],
+                        "type": variable["type"],
+                    }
+                    for variable in VARIABLES_2024_PERSONAS
+                ]
+            tables.append(table_payload)
         years.append(
             {
                 "year": year,
                 "status": payload["status"],
-                "tables": [
-                    {"name": name, **table}
-                    for name, table in payload["tables"].items()
-                ],
+                "tables": tables,
             }
         )
     return {

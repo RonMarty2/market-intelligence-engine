@@ -147,6 +147,25 @@ Cuando `include_map=true`, la respuesta agrega:
 La WEBAPP no tiene que saber de DuckDB ni de Parquet. Solo une `code` contra
 GeoJSON servido por `/v1/geo/{code}/shape`.
 
+También existe `POST /v1/visuals/census-map`, que devuelve directamente la capa
+coroplética sin obligar a la WEBAPP a extraerla desde el resultado del
+agregador. Es el camino recomendado para pintar mapas por variable censal:
+
+```json
+{
+  "year": 2024,
+  "table": "personas",
+  "geo_level": "municipal",
+  "geo": { "department": "Cochabamba" },
+  "variable": "edad",
+  "aggregation": "media",
+  "classification": "intervalos_iguales"
+}
+```
+
+La respuesta marca `advanced_mode: predefined_aggregations_only`: MIE no expone
+SQL crudo a usuarios finales.
+
 ## 7. Resumen académico censal
 
 `POST /v1/census/academic-summary`

@@ -166,6 +166,11 @@ def test_api_catalogo_censal_ampliado(client):
         for table in year["tables"]
     }
     assert tables_2024["personas"]["status"] == "active"
+    assert tables_2024["personas"]["variable_count"] >= 3
+    assert any(
+        variable["name"] == "p26_edad"
+        for variable in tables_2024["personas"]["variables"]
+    )
     assert "viviendas" in tables_2024
     assert data["trace"]
     assert data["evidence"]
@@ -390,6 +395,34 @@ def test_api_agregacion_media_con_mapa(client):
     assert result["variable"]["name"] == "p26_edad"
     assert result["map"]["legend"]["classification"]["method"] == "intervalos_iguales"
     assert result["map"]["legend"]["max"] > 0
+
+
+@needs_dep03
+def test_api_mapa_censal_por_variable_para_frontend(client):
+    response = client.post(
+        "/v1/visuals/census-map",
+        json={
+            "year": 2024,
+            "table": "personas",
+            "geo_level": "municipal",
+            "geo": {"department": "Cochabamba"},
+            "variable": "edad",
+            "aggregation": "media",
+            "classification": "intervalos_iguales",
+        },
+    )
+    assert response.status_code == 200
+    data = response.json()
+    result = data["result"]
+    tiquipaya = next(item for item in result["items"] if "Tiquipaya" in item["label"])
+    assert result["visual_type"] == "choropleth"
+    assert result["advanced_mode"] == "predefined_aggregations_only"
+    assert result["encoding"]["join_key"] == "code"
+    assert result["encoding"]["shape_url_field"] == "shape_url"
+    assert result["variable"]["name"] == "p26_edad"
+    assert tiquipaya["shape_url"] == "/v1/geo/BO-03-09-03/shape"
+    assert len(data["trace"]) == 4
+    assert len(data["evidence"]) == 2
 
 
 def test_api_agregacion_rechaza_variable_inexistente(client):

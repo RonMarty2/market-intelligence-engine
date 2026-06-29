@@ -1036,7 +1036,54 @@ Puede recibir un resultado ya calculado o un bloque `aggregate`. Devuelve
 párrafo académico, tabla Markdown, interpretación metodológica, cita sugerida,
 limitaciones y bloque listo para WEBAPP.
 
-### 5.5. Comparación temporal
+### 5.5. Mapa censal para frontend
+
+`POST /v1/visuals/census-map`
+
+Es el endpoint visual especializado para mapas coropléticos por variable. Usa el
+mismo motor seguro de `/v1/census/aggregate`, pero devuelve directamente una
+capa lista para WEBAPP.
+
+Petición:
+
+```json
+{
+  "year": 2024,
+  "table": "personas",
+  "geo_level": "municipal",
+  "geo": { "department": "Cochabamba" },
+  "variable": "edad",
+  "aggregation": "media",
+  "classification": "intervalos_iguales"
+}
+```
+
+Respuesta resumida:
+
+```json
+{
+  "result": {
+    "visual_type": "choropleth",
+    "metric": "media",
+    "advanced_mode": "predefined_aggregations_only",
+    "encoding": {
+      "join_key": "code",
+      "value_field": "value",
+      "label_field": "label",
+      "shape_url_field": "shape_url"
+    },
+    "legend": {
+      "color_scale": ["#dbeafe", "#38bdf8", "#059669"]
+    },
+    "items": []
+  }
+}
+```
+
+No acepta SQL crudo de usuario final; solo agregaciones permitidas y filtros
+censales validados.
+
+### 5.6. Comparación temporal
 
 `POST /v1/census/timeseries`
 

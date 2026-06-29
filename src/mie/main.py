@@ -283,6 +283,18 @@ class CensusAggregateRequest(BaseModel):
     classification: str = "quantiles"
 
 
+class CensusMapRequest(BaseModel):
+    year: int = 2024
+    table: str = "personas"
+    geo: GeoQuery
+    geo_level: str = "municipal"
+    variable: str | None = None
+    aggregation: str = "conteo"
+    category: int | float | str | None = None
+    filters: list[SegmentFilter] = []
+    classification: str = "quantiles"
+
+
 class CensusAcademicSummaryRequest(BaseModel):
     title: str | None = None
     result: dict[str, Any] | None = None
@@ -3100,6 +3112,72 @@ def population_density_map(req: PopulationMapRequest) -> Envelope:
                 paso=4,
                 accion="Preparar densidad visual",
                 salida="habitantes por km2",
+            ),
+        ],
+        evidence=[CENSUS_EVIDENCE, GEOGRAPHY_EVIDENCE],
+        meta=Meta(dataset_version=DATASET_VERSION),
+    )
+
+
+@app.post("/v1/visuals/census-map")
+def census_map(req: CensusMapRequest) -> Envelope:
+    aggregate_request = CensusAggregateRequest(
+        year=req.year,
+        table=req.table,
+        geo_level=req.geo_level,
+        geo=req.geo,
+        variable=req.variable,
+        aggregation=req.aggregation,
+        category=req.category,
+        filters=req.filters,
+        ranking=True,
+        include_map=True,
+        classification=req.classification,
+    )
+    try:
+        aggregate_result = _aggregate_from_request(aggregate_request)
+    except CensusError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+    layer = {
+        **aggregate_result["map"],
+        "metric": aggregate_result["aggregation"],
+        "aggregation": aggregate_result["aggregation"],
+        "variable": aggregate_result["variable"],
+        "scope": aggregate_result["scope"],
+        "filters_applied": aggregate_result["filters_applied"],
+        "source": aggregate_result["source"],
+        "method": aggregate_result["method"],
+        "confidence": aggregate_result["confidence"],
+        "limitations": aggregate_result["limitations"],
+        "rows": aggregate_result["rows"],
+        "advanced_mode": "predefined_aggregations_only",
+    }
+
+    return Envelope(
+        result=layer,
+        trace=[
+            TraceStep(
+                paso=1,
+                accion="Validar mapa censal solicitado",
+                entrada=f"{req.year}/{req.table}/{req.variable}/{req.aggregation}",
+                salida="agregacion segura predefinida",
+            ),
+            TraceStep(
+                paso=2,
+                accion="Ejecutar agregacion censal para mapa",
+                salida=f"{len(layer['items'])} unidades geograficas",
+                fuente="DuckDB sobre Parquet local",
+            ),
+            TraceStep(
+                paso=3,
+                accion="Preparar codigos de union y URLs de geometria",
+                salida="join_key=code, shape_url_field=shape_url",
+            ),
+            TraceStep(
+                paso=4,
+                accion="Entregar coropleta lista para frontend",
+                salida=layer["legend"]["classification"]["method"],
             ),
         ],
         evidence=[CENSUS_EVIDENCE, GEOGRAPHY_EVIDENCE],

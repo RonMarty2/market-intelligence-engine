@@ -35,6 +35,7 @@ Funciona hoy, con datos reales del **Censo de Población y Vivienda 2024**:
 - `POST /v1/population` — población de cualquier unidad geográfica
 - `POST /v1/segment` — segmentación con embudo de depuración paso a paso
 - `POST /v1/visuals/population-map` — capa por municipio lista para mapas y gráficos
+- `POST /v1/visuals/census-map` — mapa coroplético por variable censal y agregación segura
 - `POST /v1/visuals/population-density-map` — densidad poblacional por municipio
 - `POST /v1/visuals/market-snapshot` — paquete visual completo para la WEBAPP
 - `POST /v1/tam-sam-som` — tamaño de mercado anual en 3 escenarios
