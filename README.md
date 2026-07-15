@@ -19,6 +19,7 @@ automático o guiado.
 | [04 · Modelo de datos](docs/04-modelo-de-datos.md) | Entidades y almacenamiento |
 | [05 · Contratos de API](docs/05-contratos-api.md) | Cómo la WEBAPP le habla a MIE |
 | [06 · Motor censal](docs/06-census-engine.md) | Catálogo, diccionario, agregaciones y diferencia con Q-CensosBo |
+| [07 · Aula MIE](docs/07-aula-docencia.md) | Panel docente `/aula`: temario, simuladores, caso de práctica malo/bueno |
 
 ## Estado actual
 
@@ -42,14 +43,19 @@ Funciona hoy, con datos reales del **Censo de Población y Vivienda 2024**:
 - `POST /v1/survey/sample-size` — tamaño de muestra para encuesta
 - `POST /v1/survey/generate` — cuestionario base editable para la WEBAPP
 - `POST /v1/survey/import` — importa respuestas CSV/Google Forms y elimina columnas personales
-- `POST /v1/survey/analyze` — analiza respuestas anonimizadas: distribuciones, términos y correlaciones simples
+- `POST /v1/survey/analyze` — analiza respuestas anonimizadas: distribuciones, medidas de tendencia central y dispersión, términos y correlaciones simples
+- `GET /v1/survey/sampling-methods` — catálogo de técnicas de muestreo (probabilísticas y no probabilísticas) con errores comunes de cada una
+- `POST /v1/survey/sampling-method` — simula la selección de una técnica de muestreo concreta, paso a paso
+- `POST /v1/survey/crosstab` — tabulación cruzada con chi-cuadrado, grados de libertad, p-valor y Cramér's V
+- `POST /v1/survey/practice-dataset` — genera un caso de encuesta sintético en pares "recolección mala / recolección buena" para practicar
 - `POST /v1/competition` — matriz competitiva con puntajes por precio, acceso, confianza, canales y diferenciación
 - `POST /v1/signals` — agrega señales digitales permitidas con fiabilidad declarada
 - `POST /v1/simulation` — crea job de simulación Monte Carlo con ≥10.000 corridas
 - `GET /v1/jobs/{id}` — consulta resultado de jobs como simulaciones
 - `POST /v1/validation` — sello de calidad metodológica 0–100 para una hipótesis del estudio
 - `POST /v1/report` — crea job con borrador académico editable en Markdown/secciones
-- `GET /inspector` — **Panel de Inspección**: mapa real + embudo + evidencia
+- `GET /inspector` — **Panel de Inspección**: mapa real + embudo + evidencia (equipo interno)
+- `GET /aula` — **Aula MIE**: panel docente de investigación de mercados, ver [docs/07-aula-docencia.md](docs/07-aula-docencia.md)
 
 ## Cómo correrlo
 
@@ -65,7 +71,14 @@ Para actualizar desde GitHub y abrir en un solo paso:
 
 1. Haz doble clic en `Actualizar y Abrir Panel MIE.bat`.
 
-Para cerrar el servidor local cuando termines:
+Para dar clase con el Aula MIE (panel docente, ver
+[docs/07-aula-docencia.md](docs/07-aula-docencia.md)):
+
+1. Haz doble clic en `Abrir Aula MIE.bat`.
+2. Comparte con tus estudiantes el link de red local que imprime la
+   consola (funciona en la misma WiFi del aula).
+
+Para cerrar el servidor local cuando termines (sirve para ambos paneles):
 
 1. Haz doble clic en `Cerrar Panel MIE.bat`.
 

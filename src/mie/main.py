@@ -8,6 +8,7 @@ import csv
 import hashlib
 import json
 import math
+import os
 import random
 import re
 import unicodedata
@@ -32,6 +33,7 @@ from mie.census.store import (
 )
 from mie.envelope import Envelope, Evidence, Meta, TraceStep
 from mie.geo_shapes import GeoShapeStore, ShapeError
+from mie.aula import AULA_HTML, AULA_LOCKED_HTML
 from mie.inspector import INSPECTOR_HTML
 
 app = FastAPI(
@@ -156,6 +158,66 @@ SURVEY_ANALYSIS_EVIDENCE = Evidence(
     limitaciones=(
         "Describe respuestas recolectadas; no corrige sesgos de muestreo ni"
         " reemplaza la interpretacion metodologica final."
+    ),
+)
+
+
+SAMPLING_METHOD_EVIDENCE = Evidence(
+    fuente="Catalogo metodologico MIE de tecnicas de muestreo",
+    metodo=(
+        "Simulacion parametrica de la tecnica elegida (aleatorio simple,"
+        " sistematico, estratificado, conglomerados) o descripcion del"
+        " procedimiento cuando la tecnica es no probabilistica"
+    ),
+    confianza=80,
+    limitaciones=(
+        "Simula la logica de seleccion con los parametros dados; no"
+        " reemplaza el marco muestral real ni corrige un mal diseño de"
+        " estudio."
+    ),
+)
+
+
+NON_PROBABILISTIC_EVIDENCE = Evidence(
+    fuente="Definicion metodologica de muestreo no probabilistico",
+    metodo="Descripcion del procedimiento de seleccion, sin aleatorizacion",
+    confianza=40,
+    limitaciones=(
+        "Esta tecnica no asigna probabilidad conocida de seleccion a cada"
+        " unidad: no permite calcular un margen de error valido ni"
+        " generalizar los resultados a la poblacion con la formula de"
+        " muestra finita."
+    ),
+)
+
+
+CROSSTAB_EVIDENCE = Evidence(
+    fuente="Respuestas anonimizadas importadas por MIE",
+    metodo=(
+        "Tabla de contingencia con chi-cuadrado de independencia, grados de"
+        " libertad, p-valor (gamma incompleta regularizada) y Cramer's V"
+    ),
+    confianza=75,
+    limitaciones=(
+        "El chi-cuadrado pierde validez si hay celdas con frecuencia"
+        " esperada menor a 5 o si la muestra es demasiado chica; una"
+        " asociacion significativa no implica causalidad."
+    ),
+)
+
+
+PRACTICE_DATASET_EVIDENCE = Evidence(
+    fuente="Datos sinteticos generados por MIE con fines docentes",
+    metodo=(
+        "Generacion aleatoria parametrizada (semilla reproducible) que"
+        " imita, a proposito, una recoleccion metodologicamente mala"
+        " (muestreo por conveniencia, alta dispersion, sesgo de canal) y"
+        " una buena (tamano de muestra calculado, baja dispersion)"
+    ),
+    confianza=100,
+    limitaciones=(
+        "Son datos ficticios para practicar: no describen un mercado real"
+        " y no deben citarse como evidencia de un estudio."
     ),
 )
 
@@ -385,6 +447,32 @@ class SurveyAnalyzeRequest(BaseModel):
     response_set: dict[str, Any] | None = None
     responses: list[dict[str, Any]] = []
     questions: list[SurveyQuestionDefinition] = []
+
+
+class SamplingStratum(BaseModel):
+    name: str = Field(min_length=1)
+    population_share: float = Field(gt=0, le=1)
+
+
+class SamplingMethodRequest(BaseModel):
+    method: str = Field(min_length=2)
+    population_size: int = Field(gt=0)
+    sample_size: int = Field(gt=0)
+    strata: list[SamplingStratum] = []
+    cluster_count: int | None = Field(default=None, gt=0)
+    random_seed: int | None = None
+
+
+class CrosstabRequest(SurveyAnalyzeRequest):
+    row_question: str = Field(min_length=1)
+    column_question: str = Field(min_length=1)
+
+
+class PracticeDatasetRequest(BaseModel):
+    scenario: str = Field(default="mascotas_premium", min_length=2)
+    quality: str = Field(default="ambos")
+    respondent_count: int = Field(default=40, gt=4, le=2000)
+    random_seed: int | None = None
 
 
 class CompetitorProfile(BaseModel):
@@ -1479,6 +1567,47 @@ def _median(values: list[float]) -> float:
     return (ordered[middle - 1] + ordered[middle]) / 2
 
 
+def _mode(values: list[float]) -> float | None:
+    if not values:
+        return None
+    counts = Counter(values)
+    max_count = max(counts.values())
+    if max_count == 1:
+        return None
+    return min(value for value, count in counts.items() if count == max_count)
+
+
+def _stdev(values: list[float]) -> float | None:
+    if len(values) < 2:
+        return None
+    mean = sum(values) / len(values)
+    variance = sum((value - mean) ** 2 for value in values) / (len(values) - 1)
+    return math.sqrt(variance)
+
+
+def _decision_reliability(
+    average: float, stdev: float | None
+) -> tuple[float | None, str, str]:
+    """Traduce dispersion en un veredicto util para decidir (precio, demanda, etc.)."""
+    if stdev is None or average == 0:
+        return None, "no_determinada", (
+            "No hay suficiente variacion o datos para evaluar la dispersion."
+        )
+    cv = round(stdev / abs(average), 3)
+    if cv > 0.5:
+        return cv, "baja", (
+            f"Dispersion alta respecto al promedio (CV={cv}): media, mediana"
+            " y moda pueden no coincidir. Antes de usar esta cifra para"
+            " decidir (precio, demanda, etc.) revisa la tecnica de muestreo"
+            " y el tamano de muestra."
+        )
+    return cv, "alta", (
+        f"Dispersion baja respecto al promedio (CV={cv}): media, mediana y"
+        " moda son consistentes entre si y son una base razonable para"
+        " tomar una decision."
+    )
+
+
 def _pearson(left: list[float], right: list[float]) -> float | None:
     if len(left) < 3 or len(left) != len(right):
         return None
@@ -1536,11 +1665,22 @@ def _analyze_question(
                 numeric_values.append(number)
                 numeric_by_row[index] = number
         if numeric_values:
+            average = sum(numeric_values) / len(numeric_values)
+            stdev_value = _stdev(numeric_values)
+            cv, reliability, interpretation = _decision_reliability(
+                average, stdev_value
+            )
             base["summary"] = {
-                "average": round(sum(numeric_values) / len(numeric_values), 3),
+                "average": round(average, 3),
                 "median": round(_median(numeric_values), 3),
+                "mode": _mode(numeric_values),
+                "stdev": round(stdev_value, 3) if stdev_value is not None else None,
                 "min": min(numeric_values),
                 "max": max(numeric_values),
+                "range": round(max(numeric_values) - min(numeric_values), 3),
+                "coefficient_of_variation": cv,
+                "decision_reliability": reliability,
+                "interpretation": interpretation,
             }
             base["distribution"] = _distribution(
                 [str(int(value)) if value.is_integer() else str(value) for value in numeric_values]
@@ -1658,6 +1798,760 @@ def _survey_analyze(request: SurveyAnalyzeRequest) -> dict[str, Any]:
             "Si el levantamiento no fue aleatorio, el margen de error calculado antes puede no cumplirse.",
             "Las respuestas abiertas se resumen por terminos frecuentes para evitar republicar texto sensible.",
         ],
+    }
+
+
+SAMPLING_METHODS_CATALOG: list[dict[str, Any]] = [
+    {
+        "id": "aleatorio_simple",
+        "nombre": "Aleatorio simple",
+        "tipo": "probabilistico",
+        "definicion": (
+            "Cada unidad de la poblacion tiene la misma probabilidad de ser"
+            " seleccionada; se elige al azar sin ningun criterio adicional."
+        ),
+        "cuando_usarla": (
+            "Cuando existe un marco muestral completo (lista de toda la"
+            " poblacion) y esta es razonablemente homogenea para lo que se"
+            " quiere medir."
+        ),
+        "ventajas": [
+            "Base teorica mas simple para calcular margen de error.",
+            "Sin sesgo de seleccion si el marco muestral es completo.",
+        ],
+        "riesgos": [
+            "Requiere un listado completo de la poblacion, que no siempre existe.",
+            "Puede subrepresentar grupos minoritarios por azar si son pequeños.",
+        ],
+        "error_comun": (
+            "Aplicarlo sobre una poblacion muy heterogenea (ej. un"
+            " departamento entero) sin estratificar antes: la muestra puede"
+            " quedar sin representar segmentos clave del estudio."
+        ),
+    },
+    {
+        "id": "sistematico",
+        "nombre": "Sistematico",
+        "tipo": "probabilistico",
+        "definicion": (
+            "Se ordena la poblacion, se calcula un intervalo k=N/n, se"
+            " elige un arranque aleatorio entre 1 y k, y luego se selecciona"
+            " cada k-esima unidad."
+        ),
+        "cuando_usarla": (
+            "Cuando hay una lista ordenada de la poblacion (ej. base de"
+            " clientes, padron) y no se sospecha un patron periodico en ese"
+            " orden."
+        ),
+        "ventajas": [
+            "Facil de aplicar en campo sin generar numeros aleatorios para cada unidad.",
+            "Distribuye la muestra de forma pareja a lo largo de la lista.",
+        ],
+        "riesgos": [
+            "Si la lista tiene un patron periodico oculto, el intervalo k puede coincidir con el y sesgar la muestra.",
+        ],
+        "error_comun": (
+            "Elegir un intervalo k que coincide con un patron periodico de"
+            " la lista (ej. listas ordenadas por turno o por dia de la"
+            " semana): introduce un sesgo sistematico dificil de detectar."
+        ),
+    },
+    {
+        "id": "estratificado",
+        "nombre": "Estratificado",
+        "tipo": "probabilistico",
+        "definicion": (
+            "Se divide la poblacion en estratos (grupos internamente"
+            " homogeneos, ej. por edad o zona) y se selecciona una muestra"
+            " aleatoria dentro de cada estrato, en proporcion a su peso en"
+            " la poblacion."
+        ),
+        "cuando_usarla": (
+            "Cuando hay subgrupos claramente distintos entre si que"
+            " conviene comparar o representar de forma garantizada (ej."
+            " comparar Cochabamba urbano vs rural)."
+        ),
+        "ventajas": [
+            "Garantiza representacion de cada estrato, incluso los pequeños.",
+            "Reduce el error estandar frente al aleatorio simple si los estratos son homogeneos.",
+        ],
+        "riesgos": [
+            "Requiere conocer de antemano el peso real de cada estrato en la poblacion.",
+            "Mal definidos, los estratos no mejoran nada frente al aleatorio simple.",
+        ],
+        "error_comun": (
+            "Definir los estratos despues de ver resultados preliminares"
+            " (para 'acomodar' un hallazgo) en vez de definirlos antes por"
+            " el marco teorico: rompe la validez del diseño y del sello de"
+            " calidad metodologica."
+        ),
+    },
+    {
+        "id": "conglomerados",
+        "nombre": "Por conglomerados",
+        "tipo": "probabilistico",
+        "definicion": (
+            "Se divide la poblacion en grupos naturales (conglomerados, ej."
+            " manzanas o barrios), se seleccionan algunos conglomerados al"
+            " azar y se encuesta a todas o casi todas las unidades dentro"
+            " de los conglomerados elegidos."
+        ),
+        "cuando_usarla": (
+            "Cuando no existe un listado individual de la poblacion pero si"
+            " de sus grupos naturales, y el costo de dispersar la muestra"
+            " geograficamente es alto."
+        ),
+        "ventajas": [
+            "Reduce costos y tiempo de campo frente a visitar unidades dispersas.",
+            "No requiere un marco muestral individual, solo de conglomerados.",
+        ],
+        "riesgos": [
+            "Si los conglomerados son muy homogeneos internamente, el error real es mayor al que arroja la formula simple.",
+        ],
+        "error_comun": (
+            "Elegir pocos conglomerados muy homogeneos entre si (ej. un"
+            " solo barrio de nivel socioeconomico alto) y generalizar el"
+            " resultado a todo el municipio: el error estandar real es"
+            " mucho mayor al calculado."
+        ),
+    },
+    {
+        "id": "conveniencia",
+        "nombre": "Por conveniencia",
+        "tipo": "no_probabilistico",
+        "definicion": (
+            "Se encuesta a quien esta disponible y accesible para el"
+            " investigador (ej. la puerta de la propia tienda, contactos"
+            " cercanos), sin ningun mecanismo de aleatorizacion."
+        ),
+        "cuando_usarla": (
+            "Solo para exploracion rapida o pilotaje de un cuestionario;"
+            " nunca para afirmar cifras de mercado representativas."
+        ),
+        "ventajas": [
+            "Muy rapido y barato de levantar.",
+            "Util para probar que un cuestionario se entiende antes de salir a campo en serio.",
+        ],
+        "riesgos": [
+            "No hay forma de saber que tan sesgada esta la muestra.",
+            "No permite calcular un margen de error valido.",
+        ],
+        "error_comun": (
+            "Presentar una muestra por conveniencia como si fuera"
+            " representativa de todo el mercado, y calcularle un margen de"
+            " error formal: ese margen de error no es valido para muestreo"
+            " no probabilistico."
+        ),
+    },
+    {
+        "id": "cuotas",
+        "nombre": "Por cuotas",
+        "tipo": "no_probabilistico",
+        "definicion": (
+            "Se fijan cuotas (cantidades objetivo) por caracteristica"
+            " conocida de la poblacion (ej. genero, edad) y el encuestador"
+            " completa cada cuota con quien encuentre disponible, sin"
+            " aleatorizar dentro de la cuota."
+        ),
+        "cuando_usarla": (
+            "Cuando se quiere que la muestra 'se parezca' a la poblacion en"
+            " variables clave, sin tener tiempo o presupuesto para un"
+            " diseño probabilistico."
+        ),
+        "ventajas": [
+            "Mas barato y rapido que un diseño probabilistico.",
+            "Evita distorsiones evidentes de composicion (ej. solo un genero).",
+        ],
+        "riesgos": [
+            "Dentro de cada cuota la seleccion sigue sin ser aleatoria: puede haber sesgo invisible.",
+        ],
+        "error_comun": (
+            "Tratar los resultados por cuotas como si tuvieran el mismo"
+            " sustento estadistico que un muestreo probabilistico, incluido"
+            " reportar un 'margen de error' que en rigor no aplica."
+        ),
+    },
+    {
+        "id": "juicio_experto",
+        "nombre": "Por juicio o experto",
+        "tipo": "no_probabilistico",
+        "definicion": (
+            "Un experto en el tema selecciona deliberadamente a las"
+            " unidades que considera mas informativas o representativas,"
+            " segun su criterio."
+        ),
+        "cuando_usarla": (
+            "Estudios exploratorios o cualitativos, validacion con actores"
+            " clave (ej. entrevistas a duenos de tiendas del rubro), no"
+            " para estimar cifras de mercado."
+        ),
+        "ventajas": [
+            "Aprovecha conocimiento experto del contexto.",
+            "Util cuando la poblacion de interes es pequeña y especializada.",
+        ],
+        "riesgos": [
+            "Depende totalmente del criterio (y sesgo) del experto que selecciona.",
+        ],
+        "error_comun": (
+            "Usar un puñado de entrevistas por juicio experto como base"
+            " para afirmar el tamaño o comportamiento de todo un mercado."
+        ),
+    },
+    {
+        "id": "bola_de_nieve",
+        "nombre": "Bola de nieve",
+        "tipo": "no_probabilistico",
+        "definicion": (
+            "Los primeros encuestados recomiendan a otros participantes con"
+            " caracteristicas similares, y asi la muestra 'crece' por"
+            " referencia en cadena."
+        ),
+        "cuando_usarla": (
+            "Poblaciones dificiles de listar o contactar directamente (ej."
+            " comunidades muy especificas o de dificil acceso)."
+        ),
+        "ventajas": [
+            "Permite llegar a poblaciones que de otra forma serian casi inaccesibles.",
+        ],
+        "riesgos": [
+            "La muestra queda concentrada en una misma red social: baja diversidad real.",
+        ],
+        "error_comun": (
+            "Extender bola de nieve dentro de un solo circulo social (ej."
+            " los mismos amigos y conocidos) y presentarlo como si cubriera"
+            " la diversidad del mercado."
+        ),
+    },
+]
+
+_SAMPLING_METHODS_BY_ID = {entry["id"]: entry for entry in SAMPLING_METHODS_CATALOG}
+
+
+def _sampling_methods_catalog() -> list[dict[str, Any]]:
+    return SAMPLING_METHODS_CATALOG
+
+
+def _stratum_allocation(
+    strata: list[SamplingStratum], sample_size: int
+) -> list[dict[str, Any]]:
+    if not strata:
+        raise SurveyError("El muestreo estratificado necesita al menos un estrato.")
+    total_share = sum(stratum.population_share for stratum in strata)
+    if abs(total_share - 1) > 0.01:
+        raise SurveyError(
+            "Los population_share de los estratos deben sumar 1"
+            f" (suman {round(total_share, 3)})."
+        )
+    raw = [
+        (stratum.name, stratum.population_share, sample_size * stratum.population_share)
+        for stratum in strata
+    ]
+    allocation = [
+        {
+            "name": name,
+            "population_share": share,
+            "assigned_sample": math.floor(exact),
+            "_remainder": exact - math.floor(exact),
+        }
+        for name, share, exact in raw
+    ]
+    assigned = sum(item["assigned_sample"] for item in allocation)
+    missing = sample_size - assigned
+    allocation.sort(key=lambda item: item["_remainder"], reverse=True)
+    for item in allocation[:missing]:
+        item["assigned_sample"] += 1
+    for item in allocation:
+        item.pop("_remainder")
+    return allocation
+
+
+def _simulate_sampling_method(request: SamplingMethodRequest) -> dict[str, Any]:
+    method_id = _slug(request.method)
+    entry = _SAMPLING_METHODS_BY_ID.get(method_id)
+    if entry is None:
+        raise SurveyError(
+            f"Tecnica de muestreo desconocida: {request.method}. Usa"
+            " GET /v1/survey/sampling-methods para ver el catalogo."
+        )
+    if request.sample_size > request.population_size:
+        raise SurveyError("El tamano de muestra no puede superar a la poblacion.")
+
+    rng = random.Random(request.random_seed)
+    parameters: dict[str, Any] = {}
+    selection: dict[str, Any] = {}
+    procedure_steps: list[str] = []
+    representativity_warning: str | None = None
+
+    if method_id == "sistematico":
+        k = max(1, request.population_size // request.sample_size)
+        start = rng.randint(1, k)
+        positions = [
+            start + i * k
+            for i in range(request.sample_size)
+            if start + i * k <= request.population_size
+        ]
+        parameters = {"k": k, "start": start}
+        selection = {
+            "selected_positions": positions[:30],
+            "truncated": len(positions) > 30,
+            "selected_count": len(positions),
+        }
+        procedure_steps = [
+            f"Calcular intervalo k = N/n = {request.population_size}/{request.sample_size} = {k}",
+            f"Elegir arranque aleatorio entre 1 y {k}: sale {start}",
+            f"Seleccionar cada k-esima unidad a partir del arranque: {len(positions)} unidades elegidas",
+        ]
+    elif method_id == "estratificado":
+        allocation = _stratum_allocation(request.strata, request.sample_size)
+        parameters = {"strata": [s.model_dump() for s in request.strata]}
+        selection = {"strata_allocation": allocation}
+        procedure_steps = [
+            "Confirmar que los estratos cubren el 100% de la poblacion",
+            f"Repartir la muestra ({request.sample_size}) proporcionalmente al peso de cada estrato",
+        ] + [
+            f"Estrato '{item['name']}' ({item['population_share'] * 100:.1f}% de la poblacion):"
+            f" {item['assigned_sample']} encuestas"
+            for item in allocation
+        ]
+    elif method_id == "conglomerados":
+        cluster_count = request.cluster_count
+        if not cluster_count:
+            raise SurveyError(
+                "El muestreo por conglomerados necesita cluster_count"
+                " (numero total de conglomerados disponibles)."
+            )
+        avg_units_per_cluster = request.population_size / cluster_count
+        clusters_needed = max(
+            1, math.ceil(request.sample_size / max(avg_units_per_cluster, 1))
+        )
+        clusters_needed = min(clusters_needed, cluster_count)
+        chosen = sorted(rng.sample(range(1, cluster_count + 1), clusters_needed))
+        parameters = {
+            "cluster_count": cluster_count,
+            "avg_units_per_cluster": round(avg_units_per_cluster, 2),
+        }
+        selection = {"clusters_selected": chosen, "clusters_needed": clusters_needed}
+        procedure_steps = [
+            f"Estimar unidades promedio por conglomerado: {request.population_size}/{cluster_count}"
+            f" = {round(avg_units_per_cluster, 2)}",
+            f"Calcular cuantos conglomerados hacen falta para llegar a {request.sample_size}"
+            f" unidades: {clusters_needed}",
+            f"Elegir al azar {clusters_needed} conglomerados de {cluster_count}: {chosen}",
+            "Encuestar a todas (o casi todas) las unidades dentro de cada conglomerado elegido",
+        ]
+    else:
+        representativity_warning = (
+            "Esta tecnica no es probabilistica: no se puede calcular un"
+            " margen de error estadisticamente valido ni generalizar el"
+            " resultado a la poblacion con la formula de muestra finita."
+        )
+        if method_id == "cuotas":
+            if not request.strata:
+                raise SurveyError(
+                    "El muestreo por cuotas necesita al menos una cuota (usa 'strata')."
+                )
+            allocation = _stratum_allocation(request.strata, request.sample_size)
+            selection = {"quota_allocation": allocation}
+            procedure_steps = [
+                "Definir cuotas por caracteristica conocida de la poblacion",
+            ] + [
+                f"Cuota '{item['name']}': completar {item['assigned_sample']} encuestas con quien este disponible"
+                for item in allocation
+            ]
+        elif method_id == "conveniencia":
+            procedure_steps = [
+                f"Encuestar a las primeras {request.sample_size} personas disponibles y accesibles",
+                "No se aplica ningun mecanismo de aleatorizacion",
+            ]
+        elif method_id == "juicio_experto":
+            procedure_steps = [
+                f"Un experto en el tema selecciona deliberadamente {request.sample_size} unidades",
+                "El criterio de seleccion es la relevancia percibida, no el azar",
+            ]
+        else:  # bola_de_nieve
+            procedure_steps = [
+                "Contactar a un pequeño grupo semilla con la caracteristica buscada",
+                f"Pedir referidos en cadena hasta llegar a {request.sample_size} participantes",
+            ]
+
+    return {
+        "method": entry["id"],
+        "nombre": entry["nombre"],
+        "tipo": entry["tipo"],
+        "population_size": request.population_size,
+        "sample_size": request.sample_size,
+        "parameters": parameters,
+        "selection": selection,
+        "procedure_steps": procedure_steps,
+        "error_comun": entry["error_comun"],
+        "representativity_warning": representativity_warning,
+        "ficha": {
+            "definicion": entry["definicion"],
+            "cuando_usarla": entry["cuando_usarla"],
+            "ventajas": entry["ventajas"],
+            "riesgos": entry["riesgos"],
+        },
+    }
+
+
+def _gammainc_lower_reg(a: float, x: float) -> float:
+    """P(a, x): gamma incompleta inferior regularizada (serie o fraccion continua)."""
+    if x <= 0:
+        return 0.0
+    if x < a + 1:
+        term = 1.0 / a
+        total = term
+        n = a
+        for _ in range(200):
+            n += 1
+            term *= x / n
+            total += term
+            if abs(term) < abs(total) * 1e-12:
+                break
+        return total * math.exp(-x + a * math.log(x) - math.lgamma(a))
+    return 1.0 - _gammaincc_continued_fraction(a, x)
+
+
+def _gammaincc_continued_fraction(a: float, x: float) -> float:
+    tiny = 1e-300
+    b = x + 1 - a
+    c = 1 / tiny
+    d = 1 / b
+    h = d
+    for i in range(1, 200):
+        an = -i * (i - a)
+        b += 2
+        d = an * d + b
+        if abs(d) < tiny:
+            d = tiny
+        c = b + an / c
+        if abs(c) < tiny:
+            c = tiny
+        d = 1 / d
+        delta = d * c
+        h *= delta
+        if abs(delta - 1) < 1e-12:
+            break
+    return math.exp(-x + a * math.log(x) - math.lgamma(a)) * h
+
+
+def _chi2_sf(chi2: float, dof: int) -> float:
+    """p-valor de cola derecha de una chi-cuadrado con `dof` grados de libertad."""
+    if chi2 <= 0 or dof <= 0:
+        return 1.0
+    p_lower = _gammainc_lower_reg(dof / 2, chi2 / 2)
+    return max(0.0, min(1.0, 1 - p_lower))
+
+
+CROSSTAB_COMMON_MISTAKES = [
+    "Interpretar un chi-cuadrado significativo como si probara causalidad (solo describe asociacion).",
+    "Ignorar que varias celdas tienen frecuencia esperada menor a 5, lo que invalida la prueba.",
+    "Cruzar dos preguntas que miden casi lo mismo y presentarlo como un hallazgo nuevo.",
+    "Usar una muestra tan chica que cualquier diferencia parece significativa sin serlo en la practica.",
+]
+
+
+def _crosstab_values(
+    question_id: str, rows: list[dict[str, Any]]
+) -> list[str | None]:
+    values: list[str | None] = []
+    for row in rows:
+        raw = row.get(question_id)
+        if raw is None or (isinstance(raw, str) and not raw.strip()):
+            values.append(None)
+        elif isinstance(raw, list):
+            values.append(", ".join(str(item) for item in raw))
+        else:
+            values.append(str(raw).strip())
+    return values
+
+
+def _survey_crosstab(request: CrosstabRequest) -> dict[str, Any]:
+    rows, questions, survey_id = _analysis_rows(request)
+    known_ids = {key for row in rows for key in row} | set(_question_catalog(questions))
+    if request.row_question not in known_ids:
+        raise SurveyError(f"No se encontro la pregunta '{request.row_question}' en las respuestas.")
+    if request.column_question not in known_ids:
+        raise SurveyError(f"No se encontro la pregunta '{request.column_question}' en las respuestas.")
+
+    row_values = _crosstab_values(request.row_question, rows)
+    col_values = _crosstab_values(request.column_question, rows)
+    pairs = [
+        (r, c)
+        for r, c in zip(row_values, col_values, strict=True)
+        if r is not None and c is not None
+    ]
+    if len(pairs) < 5:
+        raise SurveyError("Se necesitan al menos 5 respuestas validas en ambas preguntas para cruzar.")
+
+    row_categories = sorted({r for r, _ in pairs})
+    col_categories = sorted({c for _, c in pairs})
+    counts = {r: {c: 0 for c in col_categories} for r in row_categories}
+    for r, c in pairs:
+        counts[r][c] += 1
+
+    n = len(pairs)
+    row_totals = {r: sum(counts[r].values()) for r in row_categories}
+    col_totals = {c: sum(counts[r][c] for r in row_categories) for c in col_categories}
+
+    chi_square = 0.0
+    low_expected_cells = 0
+    expected_table: dict[str, dict[str, float]] = {}
+    for r in row_categories:
+        expected_table[r] = {}
+        for c in col_categories:
+            expected = row_totals[r] * col_totals[c] / n
+            expected_table[r][c] = round(expected, 3)
+            if expected < 5:
+                low_expected_cells += 1
+            if expected > 0:
+                chi_square += (counts[r][c] - expected) ** 2 / expected
+
+    degrees_of_freedom = (len(row_categories) - 1) * (len(col_categories) - 1)
+    p_value = _chi2_sf(chi_square, degrees_of_freedom) if degrees_of_freedom > 0 else 1.0
+    min_dim = min(len(row_categories), len(col_categories))
+    cramers_v = (
+        round(math.sqrt(chi_square / (n * (min_dim - 1))), 4) if min_dim > 1 else None
+    )
+    significant = p_value < 0.05
+
+    warnings: list[str] = []
+    total_cells = len(row_categories) * len(col_categories)
+    if total_cells and low_expected_cells / total_cells > 0.2:
+        warnings.append(
+            f"{low_expected_cells} de {total_cells} celdas tienen frecuencia esperada"
+            " menor a 5: el chi-cuadrado pierde validez con una muestra tan chica o"
+            " tan repartida."
+        )
+    if n < 30:
+        warnings.append(
+            f"Solo hay {n} respuestas validas en el cruce: cualquier diferencia puede"
+            " parecer 'significativa' sin serlo en la practica."
+        )
+
+    interpretation = (
+        f"Hay asociacion estadisticamente significativa entre ambas preguntas"
+        f" (p={p_value:.4f} < 0.05)."
+        if significant
+        else f"No hay evidencia suficiente de asociacion entre ambas preguntas"
+        f" (p={p_value:.4f} >= 0.05)."
+    )
+
+    table = [
+        {"category": r, "counts": counts[r], "row_total": row_totals[r]}
+        for r in row_categories
+    ]
+
+    return {
+        "survey_id": survey_id,
+        "row_question": request.row_question,
+        "column_question": request.column_question,
+        "row_categories": row_categories,
+        "column_categories": col_categories,
+        "table": table,
+        "column_totals": col_totals,
+        "grand_total": n,
+        "expected": expected_table,
+        "chi_square": round(chi_square, 4),
+        "degrees_of_freedom": degrees_of_freedom,
+        "p_value": round(p_value, 4),
+        "cramers_v": cramers_v,
+        "significant": significant,
+        "interpretation": interpretation,
+        "warnings": warnings,
+        "malas_decisiones_comunes": CROSSTAB_COMMON_MISTAKES,
+    }
+
+
+PRACTICE_SCENARIOS: dict[str, dict[str, Any]] = {
+    "mascotas_premium": {
+        "nombre": "Comida premium para mascotas en Cochabamba",
+        "narrativa": (
+            "El mismo caso guia del plan general de MIE: Maria, estudiante"
+            " en Cochabamba, investiga si vale la pena lanzar una linea de"
+            " comida premium para mascotas."
+        ),
+        "questions": [
+            {
+                "id": "precio_similar",
+                "text": "Cuanto pagas actualmente por un producto similar (Bs/mes)?",
+                "type": "number",
+                "maps_to": "price_reference",
+            },
+            {
+                "id": "precio_dispuesto",
+                "text": "Cuanto pagarias por esta comida premium para mascotas (Bs/mes)?",
+                "type": "number",
+                "maps_to": "price_sensitivity",
+            },
+            {
+                "id": "interes_compra",
+                "text": "Que tan interesado estarias en comprarla? (1-5)",
+                "type": "scale_1_5",
+                "maps_to": "purchase_interest",
+            },
+            {
+                "id": "canal_preferido",
+                "text": "Donde preferirias comprarla?",
+                "type": "single_choice",
+                "options": [
+                    "Tienda fisica",
+                    "Redes sociales",
+                    "Marketplace",
+                    "Veterinaria",
+                    "Recomendacion",
+                ],
+                "maps_to": "channel_preference",
+            },
+            {
+                "id": "genero",
+                "text": "Genero",
+                "type": "single_choice",
+                "options": ["Mujer", "Hombre"],
+            },
+            {
+                "id": "comentario",
+                "text": "Algun comentario adicional?",
+                "type": "open_text",
+            },
+        ],
+        "price_reference": {"precio_similar": 45.0, "precio_dispuesto": 60.0},
+        "channel_weights_bueno": [0.30, 0.25, 0.20, 0.15, 0.10],
+        "channel_weights_malo": [0.85, 0.05, 0.05, 0.03, 0.02],
+        "comment_pool": [
+            "Me interesa si es realmente natural.",
+            "Depende del precio final.",
+            "Lo probaria si hay envio a domicilio.",
+            "Prefiero ver primero opiniones de otros clientes.",
+            "",
+        ],
+    },
+}
+
+
+def _generate_quality_rows(
+    scenario: dict[str, Any], quality: str, respondent_count: int, rng: random.Random
+) -> tuple[list[dict[str, Any]], str]:
+    options = next(
+        q["options"] for q in scenario["questions"] if q["id"] == "canal_preferido"
+    )
+    genders = next(q["options"] for q in scenario["questions"] if q["id"] == "genero")
+    ref = scenario["price_reference"]
+    rows: list[dict[str, Any]] = []
+
+    if quality == "bueno":
+        procedimiento = (
+            "Se calculo el tamano de muestra con la formula de poblacion finita"
+            " (ver /v1/survey/sample-size), se aplico muestreo probabilistico"
+            " sobre el segmento objetivo y se validaron las respuestas de precio"
+            " antes de cerrar la recoleccion."
+        )
+        weights = scenario["channel_weights_bueno"]
+        for _ in range(respondent_count):
+            rows.append(
+                {
+                    "precio_similar": round(
+                        max(5.0, rng.gauss(ref["precio_similar"], ref["precio_similar"] * 0.08)), 1
+                    ),
+                    "precio_dispuesto": round(
+                        max(5.0, rng.gauss(ref["precio_dispuesto"], ref["precio_dispuesto"] * 0.08)), 1
+                    ),
+                    "interes_compra": rng.choices(
+                        [2, 3, 4, 5], weights=[0.05, 0.20, 0.40, 0.35]
+                    )[0],
+                    "canal_preferido": rng.choices(options, weights=weights)[0],
+                    "genero": rng.choice(genders),
+                    "comentario": rng.choice(scenario["comment_pool"]) or None,
+                }
+            )
+    elif quality == "malo":
+        procedimiento = (
+            "Se encuesto por conveniencia a las primeras personas disponibles"
+            " cerca de un solo punto de venta, sin calcular tamano de muestra ni"
+            " definir cuotas por segmento; no se validaron las respuestas de"
+            " precio."
+        )
+        weights = scenario["channel_weights_malo"]
+        for _ in range(max(6, min(respondent_count, 14))):
+            row = {
+                "precio_similar": round(max(1.0, rng.uniform(5, 150)), 1),
+                "precio_dispuesto": round(max(1.0, rng.uniform(5, 200)), 1),
+                "interes_compra": rng.choice([1, 2, 3, 4, 5]),
+                "canal_preferido": rng.choices(options, weights=weights)[0],
+                "genero": rng.choices(genders, weights=[0.9, 0.1])[0],
+                "comentario": rng.choice(scenario["comment_pool"]) or None,
+            }
+            if rng.random() < 0.15:
+                row["precio_dispuesto"] = None
+            if rng.random() < 0.1:
+                row["precio_similar"] = None
+            rows.append(row)
+    else:
+        raise SurveyError("quality debe ser 'malo', 'bueno' o 'ambos'.")
+    return rows, procedimiento
+
+
+def _generate_practice_dataset(request: PracticeDatasetRequest) -> dict[str, Any]:
+    scenario = PRACTICE_SCENARIOS.get(request.scenario)
+    if scenario is None:
+        raise SurveyError(
+            f"Escenario desconocido: {request.scenario}. Disponibles:"
+            f" {', '.join(PRACTICE_SCENARIOS)}"
+        )
+    if request.quality not in {"malo", "bueno", "ambos"}:
+        raise SurveyError("quality debe ser 'malo', 'bueno' o 'ambos'.")
+    qualities = ["malo", "bueno"] if request.quality == "ambos" else [request.quality]
+
+    rng = random.Random(request.random_seed)
+    questions = scenario["questions"]
+    catalog = _question_catalog(_question_definitions(questions))
+
+    datasets: dict[str, Any] = {}
+    for quality in qualities:
+        rows, procedimiento = _generate_quality_rows(
+            scenario, quality, request.respondent_count, rng
+        )
+        vista_rapida: dict[str, Any] = {}
+        for question_id in ("precio_similar", "precio_dispuesto", "interes_compra"):
+            analysis, _ = _analyze_question(question_id, rows, catalog)
+            vista_rapida[question_id] = analysis.get("summary")
+        seed_suffix = request.random_seed if request.random_seed is not None else "auto"
+        datasets[quality] = {
+            "survey_id": f"practica_{request.scenario}_{quality}_{seed_suffix}",
+            "quality": quality,
+            "respondent_count": len(rows),
+            "responses": rows,
+            "procedimiento": procedimiento,
+            "vista_rapida": vista_rapida,
+        }
+
+    comparacion = None
+    if request.quality == "ambos":
+        malo_precio = datasets["malo"]["vista_rapida"].get("precio_dispuesto")
+        bueno_precio = datasets["bueno"]["vista_rapida"].get("precio_dispuesto")
+        if malo_precio and bueno_precio:
+            conclusion = (
+                "Con la recoleccion mala, el precio sugerido varia demasiado"
+                f" (CV={malo_precio.get('coefficient_of_variation')}) y no"
+                " deberias fijar un precio con ese numero. Con la recoleccion"
+                " buena, media, mediana y moda convergen cerca de Bs"
+                f" {bueno_precio.get('median')}: es un precio de lanzamiento"
+                " defendible."
+            )
+        else:
+            conclusion = "No hay suficientes datos numericos para comparar."
+        comparacion = {
+            "precio_dispuesto": {"malo": malo_precio, "bueno": bueno_precio},
+            "conclusion": conclusion,
+        }
+
+    return {
+        "scenario": request.scenario,
+        "nombre": scenario["nombre"],
+        "narrativa": scenario["narrativa"],
+        "questions": questions,
+        "datasets": datasets,
+        "comparacion": comparacion,
     }
 
 
@@ -3471,6 +4365,119 @@ def survey_analyze(req: SurveyAnalyzeRequest) -> Envelope:
     )
 
 
+@app.get("/v1/survey/sampling-methods")
+def sampling_methods_catalog() -> Envelope:
+    catalog = _sampling_methods_catalog()
+    return Envelope(
+        result={"methods": catalog, "count": len(catalog)},
+        trace=[
+            TraceStep(
+                paso=1,
+                accion="Listar catalogo de tecnicas de muestreo",
+                salida=len(catalog),
+            ),
+        ],
+        evidence=[SAMPLING_METHOD_EVIDENCE],
+        meta=Meta(dataset_version=DATASET_VERSION),
+    )
+
+
+@app.post("/v1/survey/sampling-method")
+def sampling_method_simulate(req: SamplingMethodRequest) -> Envelope:
+    try:
+        result = _simulate_sampling_method(req)
+    except SurveyError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+    evidence = [SAMPLING_METHOD_EVIDENCE]
+    if result["tipo"] == "no_probabilistico":
+        evidence.append(NON_PROBABILISTIC_EVIDENCE)
+
+    return Envelope(
+        result=result,
+        trace=[
+            TraceStep(paso=index + 1, accion=step)
+            for index, step in enumerate(result["procedure_steps"])
+        ],
+        evidence=evidence,
+        meta=Meta(dataset_version=DATASET_VERSION),
+    )
+
+
+@app.post("/v1/survey/crosstab")
+def survey_crosstab(req: CrosstabRequest) -> Envelope:
+    try:
+        result = _survey_crosstab(req)
+    except SurveyError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+    return Envelope(
+        result=result,
+        trace=[
+            TraceStep(
+                paso=1,
+                accion="Construir tabla de contingencia",
+                entrada=f"{req.row_question} x {req.column_question}",
+                salida=result["grand_total"],
+            ),
+            TraceStep(
+                paso=2,
+                accion="Calcular frecuencias esperadas y chi-cuadrado",
+                salida=str(result["chi_square"]),
+            ),
+            TraceStep(
+                paso=3,
+                accion="Calcular grados de libertad y p-valor",
+                entrada=result["degrees_of_freedom"],
+                salida=str(result["p_value"]),
+            ),
+            TraceStep(
+                paso=4,
+                accion="Calcular Cramer's V e interpretar asociacion",
+                salida=str(result["cramers_v"]) if result["cramers_v"] is not None else None,
+            ),
+        ],
+        evidence=[CROSSTAB_EVIDENCE],
+        meta=Meta(dataset_version=DATASET_VERSION),
+    )
+
+
+@app.post("/v1/survey/practice-dataset")
+def survey_practice_dataset(req: PracticeDatasetRequest) -> Envelope:
+    try:
+        result = _generate_practice_dataset(req)
+    except SurveyError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+    return Envelope(
+        result=result,
+        trace=[
+            TraceStep(
+                paso=1,
+                accion="Elegir escenario de practica",
+                entrada=req.scenario,
+                salida=result["nombre"],
+            ),
+            TraceStep(
+                paso=2,
+                accion="Generar respuestas sinteticas por escenario de calidad",
+                entrada=req.quality,
+                salida=", ".join(
+                    f"{quality}={dataset['respondent_count']}"
+                    for quality, dataset in result["datasets"].items()
+                ),
+            ),
+            TraceStep(
+                paso=3,
+                accion="Calcular vista rapida de precio e interes",
+                salida="media, mediana, moda y desviacion por dataset",
+            ),
+        ],
+        evidence=[PRACTICE_DATASET_EVIDENCE],
+        meta=Meta(dataset_version=DATASET_VERSION),
+    )
+
+
 @app.post("/v1/competition")
 def competition(req: CompetitionRequest) -> Envelope:
     result = _competition_analysis(req)
@@ -3725,3 +4732,12 @@ def validation(req: ValidationRequest) -> Envelope:
 def inspector() -> str:
     """Panel de Inspección: el visor sin cajas negras (docs/03 §5)."""
     return INSPECTOR_HTML
+
+
+@app.get("/aula", response_class=HTMLResponse)
+def aula(codigo: str | None = None) -> str:
+    """Panel Aula: modulo docente de investigacion de mercados (docs/07)."""
+    access_code = os.environ.get("AULA_ACCESS_CODE")
+    if access_code and codigo != access_code:
+        return AULA_LOCKED_HTML
+    return AULA_HTML

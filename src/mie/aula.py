@@ -1,0 +1,697 @@
+"""Aula MIE: modulo docente sobre metodologia de investigacion de mercados.
+
+Panel autocontenido (HTML/CSS/JS, sin build step), pensado para que un
+docente lo proyecte en clase y sus estudiantes lo repasen despues por su
+cuenta (docs/07-aula-docencia.md). A diferencia del Panel de Inspeccion
+(`inspector.py`, uso interno del equipo), este panel esta redactado para
+estudiantes y organizado 1:1 segun el temario de un curso de investigacion
+de mercados.
+
+Llama a la misma API publica que consumiria la WEBAPP (sin rutas
+privilegiadas), asi que si `AULA_ACCESS_CODE` esta definido solo protege
+esta pagina, no los endpoints `/v1/*` (ver docs/03-arquitectura.md §5).
+"""
+
+AULA_LOCKED_HTML = """<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MIE · Aula</title>
+<style>
+  body { font-family: system-ui, sans-serif; background:#0f172a; color:#e2e8f0; display:grid; place-items:center; height:100vh; margin:0; }
+  .box { background:#111827; border:1px solid #1f2937; border-radius:12px; padding:28px 32px; width:min(360px, 90vw); }
+  h1 { font-size:16px; margin:0 0 6px; }
+  p { font-size:13px; color:#94a3b8; margin:0 0 16px; }
+  input { width:100%; padding:10px; border-radius:8px; border:1px solid #334155; background:#0b1220; color:#e2e8f0; font-size:14px; box-sizing:border-box; }
+  button { margin-top:12px; width:100%; padding:10px; border:0; border-radius:8px; background:#2563eb; color:#fff; font-size:14px; cursor:pointer; }
+</style>
+</head>
+<body>
+  <form class="box" method="get" action="/aula">
+    <h1>MIE · Aula</h1>
+    <p>Ingresa el codigo que te dio tu docente.</p>
+    <input name="codigo" placeholder="Codigo de acceso" autofocus>
+    <button type="submit">Entrar</button>
+  </form>
+</body>
+</html>"""
+
+
+AULA_HTML = """<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MIE · Aula</title>
+<style>
+  :root {
+    --azul:#2563eb; --verde:#059669; --rojo:#b91c1c; --tinta:#111827; --gris:#64748b;
+    --linea:#d7dde8; --fondo:#f4f7fb; --suave:#eef6ff; --malo:#fef2f2; --bueno:#ecfdf5;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:var(--fondo); color:var(--tinta); }
+  header { background:#111827; color:#fff; padding:14px 24px; }
+  header h1 { margin:0; font-size:18px; }
+  header p { margin:2px 0 0; font-size:13px; color:#cbd5e1; }
+  .layout { display:grid; grid-template-columns:260px 1fr; gap:0; min-height:calc(100vh - 60px); }
+  nav { background:#0f172a; padding:16px 12px; display:flex; flex-direction:column; gap:4px; }
+  nav button { text-align:left; background:transparent; border:0; color:#cbd5e1; padding:10px 12px; border-radius:8px; font-size:13px; cursor:pointer; line-height:1.3; }
+  nav button:hover { background:#1e293b; }
+  nav button.activo { background:var(--azul); color:#fff; }
+  .caso-box { background:#1e293b; border-radius:8px; padding:10px 12px; margin-bottom:14px; }
+  .caso-box p { color:#94a3b8; font-size:11px; margin:0 0 8px; line-height:1.4; }
+  .caso-box button { width:100%; background:var(--verde); color:#fff; text-align:center; font-weight:600; }
+  .caso-estado { font-size:11px; color:#86efac; margin-top:6px; line-height:1.4; }
+  main { padding:22px 28px; max-width:920px; }
+  .tema { display:none; }
+  .tema.activo { display:block; }
+  .tema h2 { font-size:20px; margin:0 0 4px; }
+  .tema .subt { color:var(--gris); font-size:13px; margin:0 0 18px; }
+  .leccion { background:#fff; border:1px solid #e5e7eb; border-radius:10px; padding:16px 18px; margin-bottom:18px; font-size:14px; line-height:1.6; }
+  .leccion h3 { font-size:14px; margin:14px 0 6px; }
+  .leccion h3:first-child { margin-top:0; }
+  .leccion ul { margin:4px 0; padding-left:20px; }
+  .card { background:#fff; border:1px solid #e5e7eb; border-radius:10px; padding:16px 18px; margin-bottom:16px; }
+  .card h3 { margin:0 0 12px; font-size:14px; }
+  .fila { display:flex; flex-wrap:wrap; gap:10px; align-items:end; margin-bottom:10px; }
+  label { font-size:12px; color:var(--gris); display:block; margin-bottom:4px; }
+  select, input, textarea { padding:8px 10px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px; min-width:140px; background:#fff; font-family:inherit; }
+  textarea { width:100%; min-height:44px; }
+  button.accion { background:var(--azul); color:#fff; border:0; border-radius:6px; padding:9px 16px; font-size:13px; cursor:pointer; }
+  button.accion:hover { filter:brightness(1.08); }
+  button.secundaria { background:#334155; }
+  .metodos { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px,1fr)); gap:10px; margin-bottom:14px; }
+  .metodo { border:1px solid #e5e7eb; border-radius:8px; padding:10px 12px; font-size:12px; line-height:1.4; }
+  .metodo.prob { border-left:4px solid var(--verde); }
+  .metodo.no_prob { border-left:4px solid #d97706; }
+  .metodo strong { display:block; font-size:13px; margin-bottom:2px; }
+  .pill { display:inline-block; font-size:10px; padding:1px 7px; border-radius:999px; margin-bottom:6px; }
+  .pill.prob { background:#ecfdf5; color:#065f46; }
+  .pill.no_prob { background:#fffbeb; color:#92400e; }
+  .aviso { border-left:4px solid var(--rojo); background:var(--malo); padding:10px 12px; font-size:13px; border-radius:0 8px 8px 0; margin-top:8px; }
+  .ok { border-left:4px solid var(--verde); background:var(--bueno); padding:10px 12px; font-size:13px; border-radius:0 8px 8px 0; margin-top:8px; }
+  .pasos { margin:8px 0; padding-left:20px; }
+  .pasos li { font-size:13px; margin-bottom:4px; }
+  .comparar { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  @media (max-width:760px) { .comparar { grid-template-columns:1fr; } .layout { grid-template-columns:1fr; } nav { flex-direction:row; overflow-x:auto; } }
+  .col-malo { border:1px solid #fecaca; border-radius:8px; padding:12px; background:var(--malo); }
+  .col-bueno { border:1px solid #bbf7d0; border-radius:8px; padding:12px; background:var(--bueno); }
+  .col-malo h4, .col-bueno h4 { margin:0 0 8px; font-size:13px; }
+  .stat-line { display:flex; justify-content:space-between; font-size:12px; padding:3px 0; border-bottom:1px solid rgba(0,0,0,.06); }
+  .stat-line span:last-child { font-weight:700; font-variant-numeric:tabular-nums; }
+  table.tabla { border-collapse:collapse; width:100%; font-size:12px; margin-top:8px; }
+  table.tabla th, table.tabla td { border:1px solid #e5e7eb; padding:5px 7px; text-align:right; }
+  table.tabla th:first-child, table.tabla td:first-child { text-align:left; }
+  .json-box { max-height:280px; overflow:auto; background:#0f172a; color:#dbeafe; border-radius:8px; padding:12px; font-size:11px; line-height:1.5; margin-top:8px; }
+  .json-box code { white-space:pre-wrap; overflow-wrap:anywhere; font-family: ui-monospace, monospace; }
+  .error-msg { color:var(--rojo); font-size:13px; margin:8px 0 0; }
+  .conclusion { border-left:4px solid var(--azul); background:var(--suave); padding:12px 14px; border-radius:0 8px 8px 0; font-size:13px; line-height:1.5; margin-top:10px; }
+  .lista-simple { margin:8px 0; padding-left:20px; font-size:13px; line-height:1.5; }
+</style>
+</head>
+<body>
+<header>
+  <h1>MIE · Aula</h1>
+  <p>Investigacion de mercados con el motor real de MIE — mismas cifras, mismo trace, cero cajas negras.</p>
+</header>
+<div class="layout">
+  <nav id="nav">
+    <div class="caso-box">
+      <p>Genera un caso de practica (encuesta ficticia con recoleccion mala y buena) para usar en los simuladores.</p>
+      <button class="accion" onclick="generarCaso()">Generar caso de practica</button>
+      <div class="caso-estado" id="casoEstado">Sin caso cargado todavia.</div>
+    </div>
+  </nav>
+  <main id="content"></main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const fmt = n => Number(n ?? 0).toLocaleString('es-BO', {maximumFractionDigits:2});
+let state = { practice: null };
+
+async function api(url, options) {
+  const response = await fetch(url, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.detail || data.error?.message || 'Error en la consulta');
+  return data;
+}
+
+const TEMAS = [
+  {id:'aspectos', nombre:'1 · Aspectos de la investigacion de mercados'},
+  {id:'metodologia', nombre:'2 · Como iniciar una investigacion'},
+  {id:'muestreo', nombre:'3 · Tecnicas de muestreo'},
+  {id:'muestreo-tipos', nombre:'4 · Probabilistico vs no probabilistico'},
+  {id:'tamano-muestra', nombre:'5 · Tamano de muestra'},
+  {id:'tecnicas', nombre:'6 · Tecnicas cuantitativas y cualitativas'},
+  {id:'boleta', nombre:'7 · La boleta de encuesta'},
+  {id:'analisis', nombre:'8 · Analisis e interpretacion'},
+  {id:'spss', nombre:'9 · Intro al analisis con SPSS'},
+  {id:'descriptivo', nombre:'10 · Analisis descriptivo'},
+  {id:'inferencial', nombre:'11 · Analisis inferencial: tabulacion cruzada'},
+];
+
+function montarNav() {
+  const nav = $('nav');
+  TEMAS.forEach(t => {
+    const btn = document.createElement('button');
+    btn.textContent = t.nombre;
+    btn.id = 'nav-' + t.id;
+    btn.onclick = () => mostrarTema(t.id);
+    nav.appendChild(btn);
+  });
+}
+
+function mostrarTema(id) {
+  document.querySelectorAll('.tema').forEach(el => el.classList.remove('activo'));
+  document.querySelectorAll('nav button[id^="nav-"]').forEach(el => el.classList.remove('activo'));
+  $('tema-' + id).classList.add('activo');
+  $('nav-' + id).classList.add('activo');
+}
+
+// ---------------------------------------------------------------- caso
+
+function actualizarEstadoCaso() {
+  const el = $('casoEstado');
+  if (!state.practice) { el.textContent = 'Sin caso cargado todavia.'; return; }
+  const d = state.practice.datasets;
+  el.innerHTML = `<strong>${state.practice.nombre}</strong><br>` +
+    Object.entries(d).map(([q, v]) => `${q}: n=${v.respondent_count}`).join(' · ');
+}
+
+async function generarCaso() {
+  try {
+    const data = await api('/v1/survey/practice-dataset', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({scenario:'mascotas_premium', quality:'ambos', respondent_count:40})
+    });
+    state.practice = data.result;
+    localStorage.setItem('mie_aula_caso', JSON.stringify(data.result));
+    actualizarEstadoCaso();
+    poblarSelectsCrosstab();
+  } catch (e) {
+    $('casoEstado').innerHTML = `<span style="color:#fca5a5">${e.message}</span>`;
+  }
+}
+
+function restaurarCaso() {
+  const raw = localStorage.getItem('mie_aula_caso');
+  if (raw) { try { state.practice = JSON.parse(raw); } catch (e) {} }
+  actualizarEstadoCaso();
+}
+
+// ------------------------------------------------------ 1, 2, 6, 9: lecciones
+
+function seccionLeccion(id, titulo, subt, html) {
+  return `<section class="tema" id="tema-${id}"><h2>${titulo}</h2><p class="subt">${subt}</p><div class="leccion">${html}</div></section>`;
+}
+
+const LECCION_ASPECTOS = seccionLeccion('aspectos',
+  '1 · Aspectos relevantes de la investigacion de mercados',
+  'Que es, para que sirve y como se diferencia un estudio de mercado de una opinion.',
+  `<h3>Que es investigar un mercado</h3>
+   <p>Es el proceso sistematico de recolectar, registrar y analizar datos sobre un problema de
+   marketing o de negocio, para reducir la incertidumbre antes de decidir: lanzar un producto,
+   fijar un precio, elegir un canal o entrar a una zona nueva.</p>
+   <h3>Investigacion de mercados vs. estudio de mercado</h3>
+   <ul>
+     <li><strong>Investigacion de mercados</strong>: la disciplina y el proceso completo (definir problema,
+     diseñar, recolectar, analizar, concluir).</li>
+     <li><strong>Estudio de mercado</strong>: una aplicacion concreta de esa disciplina a un caso
+     especifico (ej. "estudio de mercado para comida premium para mascotas en Cochabamba").</li>
+   </ul>
+   <h3>Por que importa la calidad del dato</h3>
+   <p>Un numero sin metodo detras no sirve para decidir: puede parecer preciso y estar completamente
+   equivocado. Este panel esta armado para mostrar, con datos reales generados en vivo, la diferencia
+   entre <strong>una cifra que sostiene una decision de negocio</strong> (precio, financiamiento,
+   estrategia de marketing) y <strong>una cifra que solo parece un numero</strong>.</p>`
+);
+
+const LECCION_METODOLOGIA = seccionLeccion('metodologia',
+  '2 · Como iniciar una investigacion de mercados',
+  'La secuencia metodologica antes de salir a recolectar un solo dato.',
+  `<h3>Secuencia recomendada</h3>
+   <ol>
+     <li>Definir el <strong>problema de decision</strong> (que decision de negocio depende de esto).</li>
+     <li>Convertirlo en <strong>problema de investigacion</strong> (que preguntas responder).</li>
+     <li>Definir <strong>poblacion objetivo</strong> y unidad de analisis.</li>
+     <li>Elegir <strong>tecnica de muestreo</strong> (temas 3 y 4).</li>
+     <li>Calcular el <strong>tamano de muestra</strong> (tema 5).</li>
+     <li>Diseñar el <strong>instrumento</strong>: boleta/cuestionario (tema 7).</li>
+     <li>Recolectar, <strong>analizar</strong> (temas 8, 9, 10 y 11) y concluir.</li>
+   </ol>
+   <h3>Caso guia de este panel</h3>
+   <p>Usamos el mismo caso de todo MIE: <strong>Maria, estudiante en Cochabamba</strong>, evalua si
+   lanzar una linea de comida premium para mascotas. Genera el "caso de practica" en la barra
+   lateral y sigue el mismo caso a traves de los temas 3 a 11.</p>
+   <h3>Una decision mala empieza mucho antes de analizar</h3>
+   <p>La mayoria de "malas decisiones" de un estudio no ocurren al calcular el promedio: ocurren
+   antes — al elegir mal la tecnica de muestreo, al no calcular el tamano de muestra, al redactar
+   una pregunta ambigua en la boleta, o al leer mal una tabla cruzada. Este panel marca ese tipo de
+   error en cada tema, no solo en los datos.</p>`
+);
+
+const LECCION_TECNICAS = seccionLeccion('tecnicas',
+  '6 · Tecnicas cuantitativas y cualitativas',
+  'Cuando medir con numeros y cuando explorar con profundidad.',
+  `<h3>Cuantitativas</h3>
+   <p>Miden con numeros para generalizar a una poblacion: encuestas estructuradas, experimentos,
+   analisis de datos secundarios (censo, ventas). Responden "cuanto" y "con que frecuencia".
+   Es lo que practican los temas 5, 7, 8, 10 y 11 de este panel con datos reales de MIE.</p>
+   <h3>Cualitativas</h3>
+   <p>Exploran en profundidad el "por que": entrevistas a profundidad, grupos focales, observacion.
+   No buscan generalizar con margen de error, buscan entender motivaciones, lenguaje del cliente
+   y razones detras del numero.</p>
+   <table class="tabla" style="margin-top:10px">
+     <tr><th>Tecnica</th><th>Que responde</th><th>Se puede generalizar con margen de error</th></tr>
+     <tr><td>Encuesta estructurada</td><td>Cuanto, con que frecuencia</td><td>Si, si el muestreo es probabilistico</td></tr>
+     <tr><td>Entrevista a profundidad</td><td>Por que, como lo vive el cliente</td><td>No</td></tr>
+     <tr><td>Grupo focal</td><td>Reacciones, lenguaje compartido</td><td>No</td></tr>
+     <tr><td>Observacion</td><td>Que hace realmente el cliente</td><td>Depende del diseño</td></tr>
+   </table>
+   <div class="aviso">Error comun: usar 6 entrevistas a profundidad para afirmar "el 80% del mercado
+   prefiere X". Una tecnica cualitativa no calcula porcentajes representativos de la poblacion.</div>`
+);
+
+const LECCION_SPSS = seccionLeccion('spss',
+  '9 · Introduccion al analisis de datos cuantitativos con SPSS',
+  'Los mismos calculos de este panel, ubicados en los menus de SPSS.',
+  `<p>MIE no reemplaza a SPSS: calcula lo mismo con formulas abiertas (ver el <em>trace</em> de cada
+   respuesta) para que entiendas que hace SPSS por dentro antes de usarlo como caja negra.</p>
+   <table class="tabla">
+     <tr><th>Lo que calculas aqui</th><th>Menu equivalente en SPSS</th></tr>
+     <tr><td>Tema 5 · Tamano de muestra</td><td>Se calcula antes de recolectar, no es un menu de SPSS</td></tr>
+     <tr><td>Tema 10 · Media, mediana, moda, desviacion</td><td>Analizar → Estadisticos descriptivos → Frecuencias / Descriptivos</td></tr>
+     <tr><td>Tema 11 · Tabulacion cruzada</td><td>Analizar → Estadisticos descriptivos → Tablas cruzadas (con Chi-cuadrado en "Estadisticos")</td></tr>
+     <tr><td>Correlaciones (tema 8)</td><td>Analizar → Correlaciones → Bivariadas</td></tr>
+   </table>
+   <div class="ok">Practica sugerida: reproduce el resultado del tema 11 en SPSS con el mismo caso
+   de practica exportado, y compara el chi-cuadrado y el p-valor.</div>`
+);
+
+// -------------------------------------------------------------- 3,4: muestreo
+
+function seccionMuestreo() {
+  return `<section class="tema" id="tema-muestreo">
+    <h2>3 · Proceso de seleccion de una muestra: tecnicas de muestreo</h2>
+    <p class="subt">Catalogo real de MIE y simulador: prueba una tecnica con tus propios numeros.</p>
+    <div class="card"><h3>Catalogo de tecnicas</h3><div id="catalogoMuestreo" class="metodos">Cargando…</div></div>
+    <div class="card">
+      <h3>Simulador</h3>
+      <div class="fila">
+        <div><label>Tecnica</label><select id="sm_method"></select></div>
+        <div><label>Poblacion (N)</label><input id="sm_pop" type="number" value="4000" min="10"></div>
+        <div><label>Muestra deseada (n)</label><input id="sm_n" type="number" value="196" min="5"></div>
+        <div><label>Conglomerados totales (solo conglomerados)</label><input id="sm_clusters" type="number" value="20" min="1"></div>
+      </div>
+      <div class="fila">
+        <div style="flex:1"><label>Estratos/cuotas (solo estratificado y cuotas) — formato "Nombre:proporcion; Nombre:proporcion"</label>
+          <input id="sm_strata" style="width:100%" value="Urbano:0.7; Rural:0.3"></div>
+      </div>
+      <button class="accion" onclick="simularMuestreo()">Simular</button>
+      <div id="sm_resultado"></div>
+    </div>
+  </section>`;
+}
+
+async function cargarCatalogoMuestreo() {
+  try {
+    const data = await api('/v1/survey/sampling-methods');
+    const metodos = data.result.methods;
+    $('catalogoMuestreo').innerHTML = metodos.map(m => `
+      <div class="metodo ${m.tipo === 'probabilistico' ? 'prob' : 'no_prob'}">
+        <span class="pill ${m.tipo === 'probabilistico' ? 'prob' : 'no_prob'}">${m.tipo === 'probabilistico' ? 'Probabilistico' : 'No probabilistico'}</span>
+        <strong>${m.nombre}</strong>
+        <p>${m.definicion}</p>
+        <p><em>Cuando usarla:</em> ${m.cuando_usarla}</p>
+        <p style="color:#b91c1c"><em>Error comun:</em> ${m.error_comun}</p>
+      </div>`).join('');
+    $('sm_method').innerHTML = metodos.map(m => `<option value="${m.id}">${m.nombre} (${m.tipo === 'probabilistico' ? 'prob.' : 'no prob.'})</option>`).join('');
+  } catch (e) {
+    $('catalogoMuestreo').innerHTML = `<p class="error-msg">${e.message}</p>`;
+  }
+}
+
+function parseStrata(text) {
+  return text.split(';').map(p => p.trim()).filter(Boolean).map(part => {
+    const [name, share] = part.split(':').map(s => s.trim());
+    return {name, population_share: Number(share)};
+  });
+}
+
+async function simularMuestreo() {
+  const body = {
+    method: $('sm_method').value,
+    population_size: Number($('sm_pop').value),
+    sample_size: Number($('sm_n').value),
+    cluster_count: Number($('sm_clusters').value) || null,
+    strata: parseStrata($('sm_strata').value),
+  };
+  try {
+    const data = await api('/v1/survey/sampling-method', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    const r = data.result;
+    $('sm_resultado').innerHTML = `
+      <ol class="pasos">${r.procedure_steps.map(p => `<li>${p}</li>`).join('')}</ol>
+      ${r.representativity_warning ? `<div class="aviso">${r.representativity_warning}</div>` : '<div class="ok">Tecnica probabilistica: se puede calcular un margen de error valido.</div>'}
+      <div class="aviso"><strong>Error comun con esta tecnica:</strong> ${r.error_comun}</div>
+      <pre class="json-box"><code>${JSON.stringify({parameters:r.parameters, selection:r.selection}, null, 2)}</code></pre>`;
+  } catch (e) {
+    $('sm_resultado').innerHTML = `<p class="error-msg">${e.message}</p>`;
+  }
+}
+
+function seccionMuestreoTipos() {
+  return `<section class="tema" id="tema-muestreo-tipos">
+    <h2>4 · Muestreo probabilistico y no probabilistico</h2>
+    <p class="subt">La diferencia que decide si puedes calcular un margen de error o no.</p>
+    <div class="leccion">
+      <h3>Probabilistico</h3>
+      <p>Cada unidad de la poblacion tiene una probabilidad conocida (y distinta de cero) de ser
+      seleccionada. Es el unico tipo que permite calcular un margen de error valido y generalizar
+      resultados a toda la poblacion con la formula de muestra finita (tema 5).</p>
+      <h3>No probabilistico</h3>
+      <p>La seleccion depende de la accesibilidad, del criterio del investigador o de cuotas fijas.
+      Es mas rapido y barato, pero <strong>no permite calcular un margen de error estadisticamente
+      valido</strong> ni generalizar formalmente a la poblacion.</p>
+      <div class="aviso">El error mas comun de un estudiante no es elegir una tecnica no
+      probabilistica (a veces es la unica opcion viable) — es <strong>no decirlo</strong> y presentar
+      esos resultados como si tuvieran el mismo respaldo estadistico que un muestreo aleatorio.</div>
+      <p>Usa el simulador del tema 3 con tecnicas de cada grupo (ej. "Aleatorio simple" vs.
+      "Por conveniencia") y compara el aviso de representatividad que devuelve cada una.</p>
+    </div>
+  </section>`;
+}
+
+// -------------------------------------------------------------- 5: tamano de muestra
+
+function seccionTamanoMuestra() {
+  return `<section class="tema" id="tema-tamano-muestra">
+    <h2>5 · Determinacion del tamano de muestra</h2>
+    <p class="subt">Formula real de MIE sobre poblacion censal de Bolivia (n0 = z²p(1-p)/e²; ajuste por poblacion finita).</p>
+    <div class="card">
+      <div class="fila">
+        <div><label>Municipio</label><input id="ts_mun" value="Tiquipaya"></div>
+        <div><label>Edad desde</label><input id="ts_edad1" type="number" value="18"></div>
+        <div><label>Edad hasta</label><input id="ts_edad2" type="number" value="55"></div>
+        <div><label>Confianza</label><select id="ts_conf"><option value="0.90">90%</option><option value="0.95" selected>95%</option><option value="0.99">99%</option></select></div>
+        <div><label>Margen de error</label><input id="ts_margen" type="number" value="0.05" step="0.01"></div>
+      </div>
+      <button class="accion" onclick="calcularTamanoMuestra()">Calcular</button>
+      <div id="ts_resultado"></div>
+    </div>
+  </section>`;
+}
+
+async function calcularTamanoMuestra() {
+  const body = {
+    geo: {municipality: $('ts_mun').value},
+    filters: [{variable:'edad', between:[Number($('ts_edad1').value), Number($('ts_edad2').value)]}],
+    confidence_level: Number($('ts_conf').value),
+    margin_error: Number($('ts_margen').value),
+    expected_proportion: 0.5,
+    expected_response_rate: 0.7,
+  };
+  try {
+    const data = await api('/v1/survey/sample-size', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    const r = data.result;
+    $('ts_resultado').innerHTML = `
+      <div class="stat-line"><span>Poblacion base</span><span>${fmt(r.base_population)}</span></div>
+      <div class="stat-line"><span>Poblacion objetivo (segmento)</span><span>${fmt(r.target_population)}</span></div>
+      <div class="stat-line"><span>Encuestas completas necesarias</span><span>${fmt(r.sample.completed_responses_required)}</span></div>
+      <div class="stat-line"><span>Invitaciones sugeridas</span><span>${fmt(r.sample.invitations_required)}</span></div>
+      <pre class="json-box"><code>${JSON.stringify(data.trace, null, 2)}</code></pre>`;
+  } catch (e) {
+    $('ts_resultado').innerHTML = `<p class="error-msg">${e.message}</p>`;
+  }
+}
+
+// -------------------------------------------------------------- 7: boleta
+
+function seccionBoleta() {
+  return `<section class="tema" id="tema-boleta">
+    <h2>7 · La boleta de encuesta</h2>
+    <p class="subt">MIE genera un cuestionario base editable, con la razon de cada pregunta.</p>
+    <div class="card">
+      <div class="fila">
+        <div><label>Municipio</label><input id="bo_mun" value="Tiquipaya"></div>
+        <div style="flex:1"><label>Objetivo del estudio</label><input id="bo_obj" style="width:100%" value="Validar demanda de comida premium para mascotas"></div>
+      </div>
+      <div class="fila">
+        <div style="flex:1"><label>Idea de negocio</label><input id="bo_idea" style="width:100%" value="Linea de comida premium para mascotas con ingredientes locales"></div>
+      </div>
+      <button class="accion" onclick="generarBoleta()">Generar boleta</button>
+      <div id="bo_resultado"></div>
+    </div>
+  </section>`;
+}
+
+async function generarBoleta() {
+  const body = {
+    geo: {municipality: $('bo_mun').value},
+    objective: $('bo_obj').value,
+    business_idea: $('bo_idea').value,
+  };
+  try {
+    const data = await api('/v1/survey/generate', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    const r = data.result;
+    $('bo_resultado').innerHTML = `
+      <div class="stat-line"><span>Preguntas generadas</span><span>${r.question_count}</span></div>
+      <div class="stat-line"><span>Muestra requerida</span><span>${fmt(r.sample.completed_responses_required)}</span></div>
+      ${r.blocks.map(b => `
+        <div style="margin-top:10px"><strong>${b.title || b.name || 'Bloque'}</strong>
+          <ol class="pasos">${(b.questions || []).map(q => `<li>${q.text}${q.rationale ? ` <em style="color:#64748b">(${q.rationale})</em>` : ''}</li>`).join('')}</ol>
+        </div>`).join('')}`;
+  } catch (e) {
+    $('bo_resultado').innerHTML = `<p class="error-msg">${e.message}</p>`;
+  }
+}
+
+// -------------------------------------------------------------- 8: analisis general
+
+function seccionAnalisis() {
+  return `<section class="tema" id="tema-analisis">
+    <h2>8 · Analisis e interpretacion de informacion</h2>
+    <p class="subt">Usa el caso de practica (barra lateral) para analizar respuestas reales del ejercicio.</p>
+    <div class="card">
+      <div class="fila">
+        <div><label>Escenario</label><select id="an_calidad"><option value="bueno">Recoleccion buena</option><option value="malo">Recoleccion mala</option></select></div>
+      </div>
+      <button class="accion" onclick="analizarCaso()">Analizar</button>
+      <div id="an_resultado"></div>
+    </div>
+  </section>`;
+}
+
+async function analizarUnaCalidad(calidad) {
+  const dataset = state.practice.datasets[calidad];
+  return api('/v1/survey/analyze', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({survey_id: dataset.survey_id, responses: dataset.responses, questions: state.practice.questions}),
+  });
+}
+
+async function analizarCaso() {
+  if (!state.practice) { $('an_resultado').innerHTML = '<p class="error-msg">Primero genera el caso de practica.</p>'; return; }
+  try {
+    const data = await analizarUnaCalidad($('an_calidad').value);
+    const r = data.result;
+    $('an_resultado').innerHTML = `
+      <div class="stat-line"><span>Respuestas</span><span>${r.response_count}</span></div>
+      <div class="stat-line"><span>Completitud</span><span>${(r.completeness.answer_rate * 100).toFixed(1)}%</span></div>
+      <p><strong>Hallazgos:</strong></p>
+      <ul class="lista-simple">${r.key_findings.map(f => `<li>${f}</li>`).join('')}</ul>
+      <p><strong>Correlaciones numericas:</strong></p>
+      <ul class="lista-simple">${r.correlations.length ? r.correlations.map(c => `<li>${c.left} × ${c.right}: r=${c.pearson} (n=${c.n})</li>`).join('') : '<li>Sin correlaciones numericas suficientes.</li>'}</ul>`;
+  } catch (e) {
+    $('an_resultado').innerHTML = `<p class="error-msg">${e.message}</p>`;
+  }
+}
+
+// -------------------------------------------------------------- 10: descriptivo
+
+function seccionDescriptivo() {
+  return `<section class="tema" id="tema-descriptivo">
+    <h2>10 · Analisis descriptivo: tendencia central y dispersion</h2>
+    <p class="subt">Media, mediana, moda y desviacion estandar — comparadas entre una recoleccion mala y una buena.</p>
+    <div class="card">
+      <button class="accion" onclick="compararDescriptivo()">Comparar escenarios (malo vs bueno)</button>
+      <button class="accion secundaria" onclick="verImpactoEstudio()">Ver impacto en el estudio (sello de calidad)</button>
+      <div id="desc_resultado"></div>
+      <div id="desc_impacto"></div>
+    </div>
+  </section>`;
+}
+
+function tarjetaNumerica(pregunta, analysis) {
+  const s = analysis.summary;
+  if (!s) return `<p style="font-size:12px">${pregunta}: sin datos numericos.</p>`;
+  return `<div style="margin-bottom:10px">
+    <strong style="font-size:12px">${analysis.text || pregunta}</strong>
+    <div class="stat-line"><span>Media</span><span>${s.average}</span></div>
+    <div class="stat-line"><span>Mediana</span><span>${s.median}</span></div>
+    <div class="stat-line"><span>Moda</span><span>${s.mode ?? 'sin moda clara'}</span></div>
+    <div class="stat-line"><span>Desviacion estandar</span><span>${s.stdev ?? '—'}</span></div>
+    <div class="stat-line"><span>Coef. de variacion</span><span>${s.coefficient_of_variation ?? '—'}</span></div>
+    <p style="font-size:12px; margin:6px 0 0">${s.interpretation}</p>
+  </div>`;
+}
+
+async function compararDescriptivo() {
+  if (!state.practice) { $('desc_resultado').innerHTML = '<p class="error-msg">Primero genera el caso de practica.</p>'; return; }
+  try {
+    const [malo, bueno] = await Promise.all([analizarUnaCalidad('malo'), analizarUnaCalidad('bueno')]);
+    const cat = (data, id) => data.result.questions.find(q => q.id === id) || {};
+    const preguntas = ['precio_similar', 'precio_dispuesto', 'interes_compra'];
+    $('desc_resultado').innerHTML = `
+      <div class="comparar">
+        <div class="col-malo"><h4>Recoleccion mala</h4>${preguntas.map(p => tarjetaNumerica(p, cat(malo, p))).join('')}</div>
+        <div class="col-bueno"><h4>Recoleccion buena</h4>${preguntas.map(p => tarjetaNumerica(p, cat(bueno, p))).join('')}</div>
+      </div>
+      <div class="conclusion">${state.practice.comparacion ? state.practice.comparacion.conclusion : ''}</div>`;
+  } catch (e) {
+    $('desc_resultado').innerHTML = `<p class="error-msg">${e.message}</p>`;
+  }
+}
+
+async function verImpactoEstudio() {
+  if (!state.practice) { $('desc_impacto').innerHTML = '<p class="error-msg">Primero genera el caso de practica.</p>'; return; }
+  try {
+    const resultados = {};
+    for (const calidad of ['malo', 'bueno']) {
+      const analisis = (await analizarUnaCalidad(calidad)).result;
+      const precio = analisis.questions.find(q => q.id === 'precio_dispuesto');
+      const confiable = precio && precio.summary && precio.summary.decision_reliability === 'alta';
+      const body = {
+        hypothesis: 'El precio sugerido por la encuesta sostiene una decision de lanzamiento.',
+        evidence: [{
+          title: `Encuesta de precio (${calidad})`,
+          source_type: 'survey',
+          confidence_score: confiable ? 90 : 30,
+          supports: !!confiable,
+          weight: 1,
+        }],
+        methodology_checks: {
+          has_survey_sample: calidad === 'bueno',
+          has_survey_analysis: true,
+          has_traceability: true,
+          no_personal_data: true,
+        },
+      };
+      const data = await api('/v1/validation', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+      resultados[calidad] = data.result;
+    }
+    $('desc_impacto').innerHTML = `
+      <div class="comparar" style="margin-top:14px">
+        <div class="col-malo"><h4>Sello de calidad — recoleccion mala</h4>
+          <div style="font-size:28px; font-weight:800">${resultados.malo.score}/100</div>
+          <p style="font-size:12px">${resultados.malo.verdict}</p></div>
+        <div class="col-bueno"><h4>Sello de calidad — recoleccion buena</h4>
+          <div style="font-size:28px; font-weight:800">${resultados.bueno.score}/100</div>
+          <p style="font-size:12px">${resultados.bueno.verdict}</p></div>
+      </div>
+      <p style="font-size:12px; color:#64748b; margin-top:8px">El sello de calidad (tema del "sello 0-100" en /v1/validation) penaliza la falta de muestreo calculado y la evidencia poco confiable — la misma logica que ya viste en las medidas de dispersion.</p>`;
+  } catch (e) {
+    $('desc_impacto').innerHTML = `<p class="error-msg">${e.message}</p>`;
+  }
+}
+
+// -------------------------------------------------------------- 11: inferencial
+
+function seccionInferencial() {
+  return `<section class="tema" id="tema-inferencial">
+    <h2>11 · Analisis inferencial: tabulacion cruzada</h2>
+    <p class="subt">Tabla de contingencia, chi-cuadrado, grados de libertad, p-valor y Cramer's V.</p>
+    <div class="card">
+      <div class="fila">
+        <div><label>Variable fila</label><select id="ct_fila"></select></div>
+        <div><label>Variable columna</label><select id="ct_columna"></select></div>
+      </div>
+      <button class="accion" onclick="compararCrosstab()">Comparar escenarios (malo vs bueno)</button>
+      <div id="ct_resultado"></div>
+    </div>
+  </section>`;
+}
+
+function poblarSelectsCrosstab() {
+  if (!state.practice) return;
+  const opciones = state.practice.questions
+    .filter(q => ['single_choice', 'multi_choice', 'scale_1_5'].includes(q.type))
+    .map(q => `<option value="${q.id}">${q.text}</option>`).join('');
+  $('ct_fila').innerHTML = opciones;
+  $('ct_columna').innerHTML = opciones;
+  if (state.practice.questions.some(q => q.id === 'canal_preferido')) $('ct_fila').value = 'canal_preferido';
+  if (state.practice.questions.some(q => q.id === 'genero')) $('ct_columna').value = 'genero';
+}
+
+function tablaContingencia(r) {
+  const cols = r.column_categories;
+  return `<table class="tabla">
+    <tr><th></th>${cols.map(c => `<th>${c}</th>`).join('')}<th>Total</th></tr>
+    ${r.table.map(row => `<tr><th>${row.category}</th>${cols.map(c => `<td>${row.counts[c]}</td>`).join('')}<td>${row.row_total}</td></tr>`).join('')}
+    <tr><th>Total</th>${cols.map(c => `<td>${r.column_totals[c]}</td>`).join('')}<td>${r.grand_total}</td></tr>
+  </table>`;
+}
+
+function bloqueCrosstab(titulo, r) {
+  return `<h4>${titulo}</h4>
+    ${tablaContingencia(r)}
+    <div class="stat-line"><span>Chi-cuadrado</span><span>${r.chi_square}</span></div>
+    <div class="stat-line"><span>Grados de libertad</span><span>${r.degrees_of_freedom}</span></div>
+    <div class="stat-line"><span>p-valor</span><span>${r.p_value}</span></div>
+    <div class="stat-line"><span>Cramer's V</span><span>${r.cramers_v ?? '—'}</span></div>
+    <p style="font-size:12px; margin:6px 0 0">${r.interpretation}</p>
+    ${r.warnings.map(w => `<div class="aviso">${w}</div>`).join('')}`;
+}
+
+async function compararCrosstab() {
+  if (!state.practice) { $('ct_resultado').innerHTML = '<p class="error-msg">Primero genera el caso de practica.</p>'; return; }
+  const rowQ = $('ct_fila').value, colQ = $('ct_columna').value;
+  if (!rowQ || !colQ) { $('ct_resultado').innerHTML = '<p class="error-msg">Elige variable fila y columna.</p>'; return; }
+  try {
+    const pedir = calidad => {
+      const dataset = state.practice.datasets[calidad];
+      return api('/v1/survey/crosstab', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({survey_id: dataset.survey_id, responses: dataset.responses, questions: state.practice.questions, row_question: rowQ, column_question: colQ}),
+      });
+    };
+    const [malo, bueno] = await Promise.all([pedir('malo'), pedir('bueno')]);
+    $('ct_resultado').innerHTML = `
+      <div class="comparar">
+        <div class="col-malo">${bloqueCrosstab('Recoleccion mala', malo.result)}</div>
+        <div class="col-bueno">${bloqueCrosstab('Recoleccion buena', bueno.result)}</div>
+      </div>
+      <p style="font-size:12px; color:#64748b; margin-top:10px"><strong>Errores comunes al leer una tabla cruzada:</strong></p>
+      <ul class="lista-simple">${malo.result.malas_decisiones_comunes.map(m => `<li>${m}</li>`).join('')}</ul>`;
+  } catch (e) {
+    $('ct_resultado').innerHTML = `<p class="error-msg">${e.message}</p>`;
+  }
+}
+
+// -------------------------------------------------------------- boot
+
+function render() {
+  $('content').innerHTML = [
+    LECCION_ASPECTOS,
+    LECCION_METODOLOGIA,
+    seccionMuestreo(),
+    seccionMuestreoTipos(),
+    seccionTamanoMuestra(),
+    LECCION_TECNICAS,
+    seccionBoleta(),
+    seccionAnalisis(),
+    LECCION_SPSS,
+    seccionDescriptivo(),
+    seccionInferencial(),
+  ].join('');
+}
+
+montarNav();
+render();
+mostrarTema('aspectos');
+restaurarCaso();
+cargarCatalogoMuestreo();
+poblarSelectsCrosstab();
+</script>
+</body>
+</html>"""
