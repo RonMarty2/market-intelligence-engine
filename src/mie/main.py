@@ -417,6 +417,21 @@ class SurveyGenerateRequest(SurveySampleSizeRequest):
     include_open_questions: bool = True
 
 
+class SampleSizeQuickRequest(BaseModel):
+    population_size: int = Field(gt=0)
+    confidence_level: float = Field(default=0.95, gt=0, lt=1)
+    margin_error: float = Field(default=0.05, gt=0, lt=1)
+    expected_proportion: float = Field(default=0.5, gt=0, lt=1)
+    expected_response_rate: float = Field(default=0.7, gt=0, le=1)
+
+
+class SurveyGenerateQuickRequest(SampleSizeQuickRequest):
+    objective: str = Field(min_length=5)
+    business_idea: str | None = Field(default=None, min_length=3)
+    location_label: str | None = Field(default=None, min_length=2)
+    include_open_questions: bool = True
+
+
 class SurveyQuestionDefinition(BaseModel):
     id: str = Field(min_length=1)
     text: str | None = None
@@ -918,16 +933,14 @@ def _z_score(confidence_level: float) -> float:
     return z_scores[key]
 
 
-def _survey_sample_size(
-    unit: GeoUnit,
-    filters: list[dict[str, Any]],
+def _sample_size_formula(
+    target_population: int,
     confidence_level: float,
     margin_error: float,
     expected_proportion: float,
     expected_response_rate: float,
 ) -> dict[str, Any]:
-    funnel = store().segment(unit, filters)
-    target_population = funnel[-1]["conteo"]
+    """Formula de muestra finita, sin depender del censo (reusa `_z_score`)."""
     z_score = _z_score(confidence_level)
     if target_population == 0:
         completed_responses = 0
@@ -952,6 +965,31 @@ def _survey_sample_size(
         else 0
     )
     return {
+        "z_score": z_score,
+        "completed_responses": completed_responses,
+        "invitations_required": invitations_required,
+        "raw_sample_size": round(raw_sample_size, 3),
+    }
+
+
+def _survey_sample_size(
+    unit: GeoUnit,
+    filters: list[dict[str, Any]],
+    confidence_level: float,
+    margin_error: float,
+    expected_proportion: float,
+    expected_response_rate: float,
+) -> dict[str, Any]:
+    funnel = store().segment(unit, filters)
+    target_population = funnel[-1]["conteo"]
+    formula = _sample_size_formula(
+        target_population,
+        confidence_level,
+        margin_error,
+        expected_proportion,
+        expected_response_rate,
+    )
+    return {
         "survey_type": "sample_size",
         "geo": _geo_result(unit),
         "base_population": funnel[0]["conteo"],
@@ -959,15 +997,15 @@ def _survey_sample_size(
         "funnel": funnel,
         "parameters": {
             "confidence_level": confidence_level,
-            "z_score": z_score,
+            "z_score": formula["z_score"],
             "margin_error": margin_error,
             "expected_proportion": expected_proportion,
             "expected_response_rate": expected_response_rate,
         },
         "sample": {
-            "completed_responses_required": completed_responses,
-            "invitations_required": invitations_required,
-            "raw_sample_size": round(raw_sample_size, 3),
+            "completed_responses_required": formula["completed_responses"],
+            "invitations_required": formula["invitations_required"],
+            "raw_sample_size": formula["raw_sample_size"],
         },
         "formula": {
             "infinite_population": "z^2 * p * (1-p) / e^2",
@@ -976,6 +1014,43 @@ def _survey_sample_size(
         },
         "notes": [
             "El tamano de muestra se calcula sobre el segmento filtrado.",
+            "Usar p=0.5 es conservador cuando aun no se conoce la proporcion esperada.",
+        ],
+    }
+
+
+def _survey_sample_size_quick(request: "SampleSizeQuickRequest") -> dict[str, Any]:
+    """Mismo calculo que `_survey_sample_size`, sin depender del censo."""
+    formula = _sample_size_formula(
+        request.population_size,
+        request.confidence_level,
+        request.margin_error,
+        request.expected_proportion,
+        request.expected_response_rate,
+    )
+    return {
+        "survey_type": "sample_size_quick",
+        "population_size": request.population_size,
+        "parameters": {
+            "confidence_level": request.confidence_level,
+            "z_score": formula["z_score"],
+            "margin_error": request.margin_error,
+            "expected_proportion": request.expected_proportion,
+            "expected_response_rate": request.expected_response_rate,
+        },
+        "sample": {
+            "completed_responses_required": formula["completed_responses"],
+            "invitations_required": formula["invitations_required"],
+            "raw_sample_size": formula["raw_sample_size"],
+        },
+        "formula": {
+            "infinite_population": "z^2 * p * (1-p) / e^2",
+            "finite_population": "N * n0 / (n0 + N - 1)",
+            "invitation_adjustment": "ceil(completed_responses / response_rate)",
+        },
+        "notes": [
+            "Este calculo no consulta el censo: la poblacion objetivo la declara"
+            " quien pregunta.",
             "Usar p=0.5 es conservador cuando aun no se conoce la proporcion esperada.",
         ],
     }
@@ -1015,7 +1090,7 @@ def _question(
 
 
 def _survey_blocks(
-    unit: GeoUnit,
+    location_label: str,
     objective: str,
     business_idea: str | None,
     include_open_questions: bool,
@@ -1029,7 +1104,7 @@ def _survey_blocks(
             "questions": [
                 _question(
                     "screen_residence",
-                    f"¿Resides actualmente en {unit.nombre_mun or unit.label}?",
+                    f"¿Resides actualmente en {location_label}?",
                     "single_choice",
                     options=["Si", "No"],
                     rationale="Evita respuestas fuera del territorio estudiado.",
@@ -1196,7 +1271,7 @@ def _survey_generate(
         expected_response_rate=request.expected_response_rate,
     )
     blocks = _survey_blocks(
-        unit=unit,
+        location_label=unit.nombre_mun or unit.label,
         objective=request.objective,
         business_idea=request.business_idea,
         include_open_questions=request.include_open_questions,
@@ -1210,6 +1285,48 @@ def _survey_generate(
         "target_segment": {
             "filters": [_filter_label(census_filter) for census_filter in filters],
             "target_population": sample_result["target_population"],
+        },
+        "sample": sample_result["sample"],
+        "sample_parameters": sample_result["parameters"],
+        "blocks": blocks,
+        "question_count": question_count,
+        "export_hints": {
+            "intended_consumer": "WEBAPP",
+            "editable": True,
+            "can_export_to": ["WEBAPP form builder", "Google Forms", "CSV template"],
+            "avoid_collecting": [
+                "nombres completos",
+                "telefonos",
+                "documentos de identidad",
+            ],
+        },
+        "analysis_plan": [
+            "Cruzar interes declarado con disposicion de pago.",
+            "Comparar frecuencia declarada con supuesto de TAM/SAM/SOM.",
+            "Identificar canales preferidos para estrategia comercial.",
+            "Revisar comentarios abiertos para ajustar propuesta de valor.",
+        ],
+    }
+
+
+def _survey_generate_quick(request: SurveyGenerateQuickRequest) -> dict[str, Any]:
+    """Igual que `_survey_generate`, sin depender del censo."""
+    sample_result = _survey_sample_size_quick(request)
+    location_label = request.location_label or "tu zona objetivo"
+    blocks = _survey_blocks(
+        location_label=location_label,
+        objective=request.objective,
+        business_idea=request.business_idea,
+        include_open_questions=request.include_open_questions,
+    )
+    question_count = sum(len(block["questions"]) for block in blocks)
+    return {
+        "survey_type": "questionnaire_draft_quick",
+        "objective": request.objective,
+        "business_idea": request.business_idea,
+        "location_label": location_label,
+        "target_segment": {
+            "target_population": request.population_size,
         },
         "sample": sample_result["sample"],
         "sample_parameters": sample_result["parameters"],
@@ -4284,6 +4401,84 @@ def survey_generate(req: SurveyGenerateRequest) -> Envelope:
     )
 
 
+@app.post("/v1/survey/sample-size-quick")
+def survey_sample_size_quick(req: SampleSizeQuickRequest) -> Envelope:
+    """Igual que /v1/survey/sample-size, sin consultar el censo (Aula MIE)."""
+    try:
+        result = _survey_sample_size_quick(req)
+    except SurveyError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+    return Envelope(
+        result=result,
+        trace=[
+            TraceStep(
+                paso=1,
+                accion="Recibir poblacion objetivo declarada",
+                entrada=req.population_size,
+                salida=req.population_size,
+            ),
+            TraceStep(
+                paso=2,
+                accion="Aplicar formula de muestra finita",
+                entrada=(
+                    f"confianza={req.confidence_level}, "
+                    f"error={req.margin_error}, p={req.expected_proportion}"
+                ),
+                salida=result["sample"]["completed_responses_required"],
+            ),
+            TraceStep(
+                paso=3,
+                accion="Ajustar por tasa esperada de respuesta",
+                entrada=str(req.expected_response_rate),
+                salida=result["sample"]["invitations_required"],
+            ),
+        ],
+        evidence=[SURVEY_METHOD_EVIDENCE],
+        meta=Meta(dataset_version=DATASET_VERSION),
+    )
+
+
+@app.post("/v1/survey/generate-quick")
+def survey_generate_quick(req: SurveyGenerateQuickRequest) -> Envelope:
+    """Igual que /v1/survey/generate, sin consultar el censo (Aula MIE)."""
+    try:
+        result = _survey_generate_quick(req)
+    except SurveyError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+    return Envelope(
+        result=result,
+        trace=[
+            TraceStep(
+                paso=1,
+                accion="Recibir poblacion objetivo declarada",
+                entrada=req.population_size,
+                salida=result["location_label"],
+            ),
+            TraceStep(
+                paso=2,
+                accion="Calcular muestra requerida",
+                salida=result["sample"]["completed_responses_required"],
+                fuente="Formula de muestra finita",
+            ),
+            TraceStep(
+                paso=3,
+                accion="Seleccionar bloques metodologicos",
+                entrada=req.objective,
+                salida=f"{len(result['blocks'])} bloques",
+            ),
+            TraceStep(
+                paso=4,
+                accion="Empaquetar cuestionario editable",
+                salida=f"{result['question_count']} preguntas",
+            ),
+        ],
+        evidence=[SURVEY_METHOD_EVIDENCE, SURVEY_DESIGN_EVIDENCE],
+        meta=Meta(dataset_version=DATASET_VERSION),
+    )
+
+
 @app.post("/v1/survey/import")
 def survey_import(req: SurveyImportRequest) -> Envelope:
     try:
@@ -4741,3 +4936,9 @@ def aula(codigo: str | None = None) -> str:
     if access_code and codigo != access_code:
         return AULA_LOCKED_HTML
     return AULA_HTML
+
+
+@app.get("/estudiante", response_class=HTMLResponse)
+def estudiante(codigo: str | None = None) -> str:
+    """Alias de /aula: mismo panel, URL corta para compartir con estudiantes."""
+    return aula(codigo)

@@ -55,7 +55,7 @@ Funciona hoy, con datos reales del **Censo de Población y Vivienda 2024**:
 - `POST /v1/validation` — sello de calidad metodológica 0–100 para una hipótesis del estudio
 - `POST /v1/report` — crea job con borrador académico editable en Markdown/secciones
 - `GET /inspector` — **Panel de Inspección**: mapa real + embudo + evidencia (equipo interno)
-- `GET /aula` — **Aula MIE**: panel docente de investigación de mercados, ver [docs/07-aula-docencia.md](docs/07-aula-docencia.md)
+- `GET /aula` (alias `GET /estudiante`) — **Aula MIE**: panel docente de investigación de mercados, ver [docs/07-aula-docencia.md](docs/07-aula-docencia.md)
 
 ## Cómo correrlo
 
@@ -81,6 +81,15 @@ Para dar clase con el Aula MIE (panel docente, ver
 Para cerrar el servidor local cuando termines (sirve para ambos paneles):
 
 1. Haz doble clic en `Cerrar Panel MIE.bat`.
+
+### Aula MIE pública (internet, sin red local)
+
+El Aula también se puede publicar como sitio público en Vercel para que
+los estudiantes entren desde cualquier lugar (no solo la WiFi del aula).
+El repo ya trae listo `api/index.py` + `vercel.json` + `requirements.txt`;
+los pasos para conectar tu cuenta de Vercel están en
+[docs/07-aula-docencia.md](docs/07-aula-docencia.md) §8. La URL pública
+queda del tipo `tu-proyecto.vercel.app/estudiante`.
 
 Notas:
 

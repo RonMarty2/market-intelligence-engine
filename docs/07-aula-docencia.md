@@ -28,9 +28,9 @@ del navegador de quien lo abre.
 | 2 | Cómo iniciar una investigación — metodología | — | Lección (caso guía "María, Cochabamba") |
 | 3 | Técnicas de muestreo | `GET /v1/survey/sampling-methods`, `POST /v1/survey/sampling-method` | Simulador |
 | 4 | Muestreo probabilístico y no probabilístico | mismo motor que el tema 3 | Lección + simulador |
-| 5 | Determinación del tamaño de muestra | `POST /v1/survey/sample-size` | Simulador |
+| 5 | Determinación del tamaño de muestra | `POST /v1/survey/sample-size-quick` | Simulador |
 | 6 | Técnicas cuantitativas y cualitativas | — | Lección comparativa |
-| 7 | La boleta de encuesta | `POST /v1/survey/generate` | Simulador |
+| 7 | La boleta de encuesta | `POST /v1/survey/generate-quick` | Simulador |
 | 8 | Análisis e interpretación de información | `POST /v1/survey/analyze` | Simulador |
 | 9 | Introducción al análisis con SPSS | — | Lección-puente (equivalencias de menú) |
 | 10 | Análisis descriptivo: tendencia central y dispersión | `POST /v1/survey/analyze` (bloque `summary` por pregunta) | Simulador + comparación |
@@ -56,6 +56,16 @@ catálogo de errores típicos, no sólo el generador de datos:
   trae `decision_reliability` (`alta`/`baja`) según el coeficiente de
   variación — un veredicto explícito de si media/mediana/moda alcanzan
   para decidir. Aplica a cualquier dataset, no sólo al de práctica.
+
+Los temas 5 y 7 **no dependen del censo real de Bolivia**: piden la
+población objetivo como número simple (`population_size`), igual que ya
+hace el simulador de muestreo del tema 3. Esto es deliberado — ver §8:
+así el Aula entero funciona igual en la computadora del docente, en la
+red local o publicado en internet, sin necesitar los microdatos censales
+pesados. La versión geo-real (`POST /v1/survey/sample-size` y
+`POST /v1/survey/generate`, que sí resuelven un municipio contra el censo)
+sigue existiendo y la usa el Panel de Inspección (`/inspector`), pensado
+para la versión de escritorio con datos descargados.
 
 ## 4. Caso de práctica pareado (malo/bueno)
 
@@ -111,7 +121,52 @@ no los endpoints `/v1/*`: esos siguen siendo la misma API pública que
 usaría la WEBAPP, así que protegerlos individualmente rompería el
 principio de "sin rutas privilegiadas" del panel.
 
-## 7. Fuera de alcance (por ahora)
+## 8. Publicar en internet (Vercel)
+
+Para que los estudiantes entren desde cualquier lugar (no sólo la WiFi del
+aula), el Aula se puede publicar como sitio público en Vercel — el mismo
+código FastAPI corre ahí como función serverless, sin cambiar nada del
+panel.
+
+Archivos que ya están listos en el repo para esto:
+
+- `api/index.py` — entrypoint ASGI que Vercel detecta solo (importa `app`
+  desde `mie.main`, agregando `src/` al `sys.path`).
+- `vercel.json` — build con `@vercel/python` y todas las rutas apuntando a
+  ese entrypoint.
+- `requirements.txt` (en la raíz) — dependencias mínimas para el deploy:
+  `fastapi`, `pydantic`, `duckdb` (sin `uvicorn`; Vercel sirve el ASGI
+  directo).
+
+Pasos (los hace el docente/dueño del repo, requieren su cuenta — no se
+pueden automatizar desde aquí):
+
+1. Entrar a [vercel.com](https://vercel.com) e iniciar sesión con la
+   cuenta de GitHub que tiene este repo.
+2. "Add New…" → "Project" → elegir
+   `RonMarty2/market-intelligence-engine`.
+3. Framework Preset: "Other" (Vercel detecta `vercel.json` solo).
+4. Deploy. Cada push a `main` vuelve a publicar automáticamente.
+5. Vercel asigna una URL tipo `market-intelligence-engine-xxxx.vercel.app`
+   (o el nombre que el docente le ponga al proyecto). El link para
+   estudiantes es esa URL + `/estudiante` (alias de `/aula`, mismo
+   contenido, pensado para compartir).
+6. Opcional: definir `AULA_ACCESS_CODE` en Vercel → Project Settings →
+   Environment Variables, si se quiere pedir un código antes de entrar
+   (ver §6). Sin esa variable, la versión pública queda abierta a
+   cualquiera con el link — a diferencia de la red local del aula, esto
+   **sí es internet público**, así que conviene definir un código si el
+   contenido no debe ser totalmente abierto.
+
+**Diferencia con la versión de escritorio**: la versión pública en Vercel
+no trae los microdatos censales de Bolivia (están en `.gitignore`, pesan
+cientos de MB). El Aula funciona igual de completa porque ya no depende de
+ellos (§2), pero `/inspector` y los endpoints censales (`/v1/population`,
+`/v1/census/*`, mapas, TAM/SAM/SOM) devuelven error sin datos — esos siguen
+siendo exclusivos de la versión que corre el docente con
+`Abrir Panel MIE.bat` y los microdatos descargados.
+
+## 9. Fuera de alcance (por ahora)
 
 - Cuentas de estudiante, progreso guardado por persona, calificación
   automática — esto es un simulador/demo, no un LMS.

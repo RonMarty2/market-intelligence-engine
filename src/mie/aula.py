@@ -387,12 +387,10 @@ function seccionMuestreoTipos() {
 function seccionTamanoMuestra() {
   return `<section class="tema" id="tema-tamano-muestra">
     <h2>5 · Determinacion del tamano de muestra</h2>
-    <p class="subt">Formula real de MIE sobre poblacion censal de Bolivia (n0 = z²p(1-p)/e²; ajuste por poblacion finita).</p>
+    <p class="subt">Formula real de MIE (n0 = z²p(1-p)/e²; ajuste por poblacion finita). Declara tu poblacion objetivo como numero — la version de escritorio (Panel de Inspeccion) puede resolverla contra el censo real de Bolivia.</p>
     <div class="card">
       <div class="fila">
-        <div><label>Municipio</label><input id="ts_mun" value="Tiquipaya"></div>
-        <div><label>Edad desde</label><input id="ts_edad1" type="number" value="18"></div>
-        <div><label>Edad hasta</label><input id="ts_edad2" type="number" value="55"></div>
+        <div><label>Poblacion objetivo</label><input id="ts_pop" type="number" value="12000" min="1"></div>
         <div><label>Confianza</label><select id="ts_conf"><option value="0.90">90%</option><option value="0.95" selected>95%</option><option value="0.99">99%</option></select></div>
         <div><label>Margen de error</label><input id="ts_margen" type="number" value="0.05" step="0.01"></div>
       </div>
@@ -404,19 +402,17 @@ function seccionTamanoMuestra() {
 
 async function calcularTamanoMuestra() {
   const body = {
-    geo: {municipality: $('ts_mun').value},
-    filters: [{variable:'edad', between:[Number($('ts_edad1').value), Number($('ts_edad2').value)]}],
+    population_size: Number($('ts_pop').value),
     confidence_level: Number($('ts_conf').value),
     margin_error: Number($('ts_margen').value),
     expected_proportion: 0.5,
     expected_response_rate: 0.7,
   };
   try {
-    const data = await api('/v1/survey/sample-size', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    const data = await api('/v1/survey/sample-size-quick', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
     const r = data.result;
     $('ts_resultado').innerHTML = `
-      <div class="stat-line"><span>Poblacion base</span><span>${fmt(r.base_population)}</span></div>
-      <div class="stat-line"><span>Poblacion objetivo (segmento)</span><span>${fmt(r.target_population)}</span></div>
+      <div class="stat-line"><span>Poblacion objetivo</span><span>${fmt(r.population_size)}</span></div>
       <div class="stat-line"><span>Encuestas completas necesarias</span><span>${fmt(r.sample.completed_responses_required)}</span></div>
       <div class="stat-line"><span>Invitaciones sugeridas</span><span>${fmt(r.sample.invitations_required)}</span></div>
       <pre class="json-box"><code>${JSON.stringify(data.trace, null, 2)}</code></pre>`;
@@ -433,7 +429,10 @@ function seccionBoleta() {
     <p class="subt">MIE genera un cuestionario base editable, con la razon de cada pregunta.</p>
     <div class="card">
       <div class="fila">
-        <div><label>Municipio</label><input id="bo_mun" value="Tiquipaya"></div>
+        <div><label>Poblacion objetivo</label><input id="bo_pop" type="number" value="12000" min="1"></div>
+        <div><label>Zona (texto libre)</label><input id="bo_mun" value="tu zona objetivo"></div>
+      </div>
+      <div class="fila">
         <div style="flex:1"><label>Objetivo del estudio</label><input id="bo_obj" style="width:100%" value="Validar demanda de comida premium para mascotas"></div>
       </div>
       <div class="fila">
@@ -447,12 +446,13 @@ function seccionBoleta() {
 
 async function generarBoleta() {
   const body = {
-    geo: {municipality: $('bo_mun').value},
+    population_size: Number($('bo_pop').value),
+    location_label: $('bo_mun').value,
     objective: $('bo_obj').value,
     business_idea: $('bo_idea').value,
   };
   try {
-    const data = await api('/v1/survey/generate', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    const data = await api('/v1/survey/generate-quick', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
     const r = data.result;
     $('bo_resultado').innerHTML = `
       <div class="stat-line"><span>Preguntas generadas</span><span>${r.question_count}</span></div>

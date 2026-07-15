@@ -1,0 +1,6 @@
+# Dependencias para el deploy serverless en Vercel (ver api/index.py).
+# Espejo minimo de [project.dependencies] en pyproject.toml, sin uvicorn
+# (Vercel sirve el ASGI directamente).
+fastapi>=0.110
+pydantic>=2.6
+duckdb>=0.10

@@ -227,6 +227,63 @@ def test_analyze_question_sin_moda_cuando_todos_distintos():
     assert analysis["summary"]["mode"] is None
 
 
+# ---------------------------------------- tamano de muestra y boleta sin censo
+
+def test_sample_size_quick_sin_censo(client):
+    response = client.post(
+        "/v1/survey/sample-size-quick",
+        json={
+            "population_size": 12000,
+            "confidence_level": 0.95,
+            "margin_error": 0.05,
+            "expected_proportion": 0.5,
+            "expected_response_rate": 0.7,
+        },
+    )
+    assert response.status_code == 200
+    result = response.json()["result"]
+    assert result["population_size"] == 12000
+    assert result["sample"]["completed_responses_required"] > 0
+    assert result["sample"]["invitations_required"] >= result["sample"]["completed_responses_required"]
+
+
+def test_sample_size_quick_coincide_con_formula_geografica():
+    """Con la misma poblacion objetivo, la version rapida y la formula interna coinciden."""
+    from mie.main import SampleSizeQuickRequest, _sample_size_formula, _survey_sample_size_quick
+
+    quick = _survey_sample_size_quick(
+        SampleSizeQuickRequest(population_size=4000, confidence_level=0.95, margin_error=0.05)
+    )
+    formula = _sample_size_formula(4000, 0.95, 0.05, 0.5, 0.7)
+    assert quick["sample"]["completed_responses_required"] == formula["completed_responses"]
+
+
+def test_generate_quick_sin_censo(client):
+    response = client.post(
+        "/v1/survey/generate-quick",
+        json={
+            "population_size": 12000,
+            "location_label": "Cochabamba",
+            "objective": "Validar demanda de comida premium para mascotas",
+            "business_idea": "Linea de comida premium para mascotas",
+        },
+    )
+    assert response.status_code == 200
+    result = response.json()["result"]
+    assert result["question_count"] > 0
+    assert "Cochabamba" in result["blocks"][0]["questions"][0]["text"]
+
+
+def test_generate_quick_usa_etiqueta_generica_si_no_se_da_zona(client):
+    response = client.post(
+        "/v1/survey/generate-quick",
+        json={"population_size": 5000, "objective": "Validar una idea de negocio"},
+    )
+    assert response.status_code == 200
+    result = response.json()["result"]
+    assert result["location_label"] == "tu zona objetivo"
+
+
 # ------------------------------------------------------------------ /aula
 
 def test_aula_sirve_html_sin_codigo_por_defecto(client):
@@ -245,3 +302,10 @@ def test_aula_pide_codigo_si_esta_configurado(client, monkeypatch):
         assert "Ingresa el codigo" not in unlocked.text
     finally:
         monkeypatch.delenv("AULA_ACCESS_CODE", raising=False)
+
+
+def test_estudiante_es_alias_de_aula(client):
+    aula_response = client.get("/aula")
+    estudiante_response = client.get("/estudiante")
+    assert estudiante_response.status_code == 200
+    assert estudiante_response.text == aula_response.text
