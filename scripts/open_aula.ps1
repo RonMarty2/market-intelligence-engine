@@ -40,6 +40,17 @@ New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 if ($Update) {
     Write-Step "Actualizando desde GitHub"
     git pull --ff-only
+
+    if (Test-Path $PidFile) {
+        $storedPid = Get-Content $PidFile -ErrorAction SilentlyContinue | Select-Object -First 1
+        $existing = if ($storedPid) { Get-Process -Id $storedPid -ErrorAction SilentlyContinue } else { $null }
+        if ($existing) {
+            Write-Step "Reiniciando MIE para aplicar la actualizacion"
+            Stop-Process -Id $storedPid -Force
+            Start-Sleep -Milliseconds 500
+        }
+        Remove-Item $PidFile -Force -ErrorAction SilentlyContinue
+    }
 }
 
 if (-not (Test-Path $VenvPython)) {

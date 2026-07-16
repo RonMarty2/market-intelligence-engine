@@ -78,6 +78,12 @@ Para dar clase con el Aula MIE (panel docente, ver
 2. Comparte con tus estudiantes el link de red local que imprime la
    consola (funciona en la misma WiFi del aula).
 
+Para actualizar desde GitHub y abrir el Aula en un solo paso (trae todo lo
+nuevo que se haya agregado al repositorio y reinicia MIE si ya estaba
+corriendo):
+
+1. Haz doble clic en `Actualizar y Abrir Aula MIE.bat`.
+
 Para cerrar el servidor local cuando termines (sirve para ambos paneles):
 
 1. Haz doble clic en `Cerrar Panel MIE.bat`.
