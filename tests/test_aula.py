@@ -93,6 +93,20 @@ def test_muestreo_estratificado_asigna_el_total_pedido(client):
     assert sum(item["assigned_sample"] for item in allocation) == 197
 
 
+def test_muestreo_aleatorio_simple_no_usa_pasos_de_bola_de_nieve(client):
+    """Regresion: aleatorio_simple caia en la rama por defecto (bola de nieve)."""
+    response = client.post(
+        "/v1/survey/sampling-method",
+        json={"method": "aleatorio_simple", "population_size": 4000, "sample_size": 196, "random_seed": 1},
+    )
+    assert response.status_code == 200
+    result = response.json()["result"]
+    assert result["tipo"] == "probabilistico"
+    assert result["representativity_warning"] is None
+    assert result["selection"]["selected_count"] == 196
+    assert not any("bola de nieve" in step.lower() for step in result["procedure_steps"])
+
+
 def test_muestreo_no_probabilistico_advierte_representatividad(client):
     response = client.post(
         "/v1/survey/sampling-method",

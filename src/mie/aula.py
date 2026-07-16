@@ -46,84 +46,204 @@ AULA_HTML = """<!doctype html>
 <title>MIE · Aula</title>
 <style>
   :root {
-    --azul:#2563eb; --verde:#059669; --rojo:#b91c1c; --tinta:#111827; --gris:#64748b;
-    --linea:#d7dde8; --fondo:#f4f7fb; --suave:#eef6ff; --malo:#fef2f2; --bueno:#ecfdf5;
+    --azul:#4f46e5; --azul2:#7c3aed; --azul-claro:#818cf8;
+    --verde:#059669; --verde2:#10b981; --rojo:#dc2626; --ambar:#d97706;
+    --tinta:#0f172a; --gris:#64748b; --gris-claro:#94a3b8;
+    --linea:#e5e7eb; --fondo:#f6f7fb; --suave:#eef2ff;
+    --malo:#fef2f2; --bueno:#ecfdf5;
+    --sombra:0 1px 2px rgba(15,23,42,.06), 0 1px 1px rgba(15,23,42,.04);
+    --sombra-lg:0 12px 28px -8px rgba(79,70,229,.28), 0 4px 10px -4px rgba(79,70,229,.12);
+    --radio:14px;
   }
   * { box-sizing:border-box; }
-  body { margin:0; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:var(--fondo); color:var(--tinta); }
-  header { background:#111827; color:#fff; padding:14px 24px; }
-  header h1 { margin:0; font-size:18px; }
-  header p { margin:2px 0 0; font-size:13px; color:#cbd5e1; }
-  .layout { display:grid; grid-template-columns:260px 1fr; gap:0; min-height:calc(100vh - 60px); }
-  nav { background:#0f172a; padding:16px 12px; display:flex; flex-direction:column; gap:4px; }
-  nav button { text-align:left; background:transparent; border:0; color:#cbd5e1; padding:10px 12px; border-radius:8px; font-size:13px; cursor:pointer; line-height:1.3; }
-  nav button:hover { background:#1e293b; }
-  nav button.activo { background:var(--azul); color:#fff; }
-  .caso-box { background:#1e293b; border-radius:8px; padding:10px 12px; margin-bottom:14px; }
-  .caso-box p { color:#94a3b8; font-size:11px; margin:0 0 8px; line-height:1.4; }
-  .caso-box button { width:100%; background:var(--verde); color:#fff; text-align:center; font-weight:600; }
-  .caso-estado { font-size:11px; color:#86efac; margin-top:6px; line-height:1.4; }
-  main { padding:22px 28px; max-width:920px; }
+  html { scroll-behavior:smooth; }
+  body { margin:0; font-family:'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif; background:var(--fondo); color:var(--tinta); -webkit-font-smoothing:antialiased; }
+
+  @keyframes entrada { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+  @keyframes temaFade { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+  @keyframes girar { to { transform:rotate(360deg); } }
+  @keyframes pulso { 0%,100% { opacity:1; } 50% { opacity:.55; } }
+  @keyframes brillo { 0% { background-position:0% 50%; } 100% { background-position:200% 50%; } }
+
+  header {
+    background:linear-gradient(120deg, #0b1023 0%, #1e1b4b 55%, #3730a3 120%);
+    background-size:180% 180%;
+    color:#fff; padding:20px 28px; position:relative; overflow:hidden;
+    box-shadow:0 4px 20px rgba(30,27,75,.35);
+  }
+  header::after {
+    content:''; position:absolute; top:-60%; right:-6%; width:360px; height:360px;
+    background:radial-gradient(circle, rgba(129,140,248,.32), transparent 70%); border-radius:50%;
+    pointer-events:none;
+  }
+  header h1 { margin:0; font-size:21px; font-weight:800; letter-spacing:-.02em; position:relative; display:flex; align-items:center; gap:8px; }
+  header h1 .glow { color:#a5b4fc; }
+  header p { margin:4px 0 0; font-size:13px; color:#c7d2fe; position:relative; }
+
+  .layout { display:grid; grid-template-columns:272px 1fr; min-height:calc(100vh - 76px); }
+  nav {
+    background:linear-gradient(180deg, #0b1023, #111827 60%, #0b1023);
+    padding:18px 13px; display:flex; flex-direction:column; gap:3px;
+    position:sticky; top:0; align-self:start; height:100vh; overflow-y:auto;
+  }
+  nav::-webkit-scrollbar { width:6px; }
+  nav::-webkit-scrollbar-thumb { background:rgba(255,255,255,.12); border-radius:999px; }
+  nav button {
+    text-align:left; background:transparent; border:0; color:#94a3b8; padding:10px 12px;
+    border-radius:10px; font-size:12.5px; cursor:pointer; line-height:1.3;
+    display:flex; align-items:center; gap:9px;
+    transition:background .16s ease, color .16s ease, transform .12s ease;
+  }
+  nav button:hover { background:rgba(255,255,255,.07); color:#e2e8f0; transform:translateX(2px); }
+  nav button.activo {
+    background:linear-gradient(135deg, var(--azul), var(--azul2)); color:#fff; font-weight:700;
+    box-shadow:0 6px 16px -4px rgba(79,70,229,.55);
+  }
+  nav button .num {
+    flex-shrink:0; display:inline-flex; align-items:center; justify-content:center;
+    width:21px; height:21px; border-radius:7px; background:rgba(255,255,255,.09);
+    font-size:10.5px; font-weight:800;
+  }
+  nav button.activo .num { background:rgba(255,255,255,.28); }
+
+  .caso-box { background:linear-gradient(160deg, #1e293b, #111827); border:1px solid rgba(255,255,255,.06); border-radius:12px; padding:12px 13px; margin-bottom:16px; }
+  .caso-box p { color:#94a3b8; font-size:11px; margin:0 0 10px; line-height:1.5; }
+  .caso-box button { width:100%; background:linear-gradient(135deg, var(--verde), var(--verde2)); color:#fff; text-align:center; font-weight:700; box-shadow:0 4px 14px -4px rgba(16,185,129,.5); }
+  .caso-estado { font-size:11px; color:#86efac; margin-top:8px; line-height:1.5; }
+
+  main { padding:24px 30px 60px; max-width:960px; }
+  .progreso { display:flex; align-items:center; gap:10px; margin-bottom:16px; }
+  .progreso .track { flex:1; height:6px; border-radius:999px; background:var(--linea); overflow:hidden; }
+  .progreso .fill { height:100%; border-radius:999px; background:linear-gradient(90deg, var(--azul), var(--azul2)); transition:width .35s ease; }
+  .progreso .txt { font-size:11px; color:var(--gris); font-weight:700; white-space:nowrap; }
+
   .tema { display:none; }
-  .tema.activo { display:block; }
-  .tema h2 { font-size:20px; margin:0 0 4px; }
-  .tema .subt { color:var(--gris); font-size:13px; margin:0 0 18px; }
-  .leccion { background:#fff; border:1px solid #e5e7eb; border-radius:10px; padding:16px 18px; margin-bottom:18px; font-size:14px; line-height:1.6; }
-  .leccion h3 { font-size:14px; margin:14px 0 6px; }
+  .tema.activo { display:block; animation:temaFade .32s ease; }
+  .tema h2 { font-size:21px; margin:0 0 4px; letter-spacing:-.01em; }
+  .tema .subt { color:var(--gris); font-size:13px; margin:0 0 18px; line-height:1.5; }
+
+  .leccion, .card {
+    background:#fff; border:1px solid var(--linea); border-radius:var(--radio);
+    padding:18px 20px; margin-bottom:16px; box-shadow:var(--sombra);
+    animation:entrada .4s ease both;
+  }
+  .leccion { font-size:14px; line-height:1.65; }
+  .leccion h3 { font-size:14px; margin:16px 0 7px; color:#312e81; }
   .leccion h3:first-child { margin-top:0; }
-  .leccion ul { margin:4px 0; padding-left:20px; }
-  .card { background:#fff; border:1px solid #e5e7eb; border-radius:10px; padding:16px 18px; margin-bottom:16px; }
-  .card h3 { margin:0 0 12px; font-size:14px; }
-  .fila { display:flex; flex-wrap:wrap; gap:10px; align-items:end; margin-bottom:10px; }
-  label { font-size:12px; color:var(--gris); display:block; margin-bottom:4px; }
-  select, input, textarea { padding:8px 10px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px; min-width:140px; background:#fff; font-family:inherit; }
+  .leccion ul, .leccion ol { margin:4px 0; padding-left:20px; }
+  .card h3 { margin:0 0 14px; font-size:14.5px; display:flex; align-items:center; gap:8px; }
+
+  .fila { display:flex; flex-wrap:wrap; gap:11px; align-items:end; margin-bottom:10px; }
+  label { font-size:11.5px; color:var(--gris); display:block; margin-bottom:4px; font-weight:600; }
+  select, input, textarea {
+    padding:9px 11px; border:1.5px solid var(--linea); border-radius:9px; font-size:13px;
+    min-width:140px; background:#fff; font-family:inherit; transition:border-color .15s ease, box-shadow .15s ease;
+  }
+  select:focus, input:focus, textarea:focus { outline:none; border-color:var(--azul-claro); box-shadow:0 0 0 3px rgba(129,140,248,.22); }
   textarea { width:100%; min-height:44px; }
-  button.accion { background:var(--azul); color:#fff; border:0; border-radius:6px; padding:9px 16px; font-size:13px; cursor:pointer; }
-  button.accion:hover { filter:brightness(1.08); }
-  button.secundaria { background:#334155; }
-  .metodos { display:grid; grid-template-columns:repeat(auto-fill, minmax(260px,1fr)); gap:10px; margin-bottom:14px; }
-  .metodo { border:1px solid #e5e7eb; border-radius:8px; padding:10px 12px; font-size:12px; line-height:1.4; }
+
+  button.accion {
+    background:linear-gradient(135deg, var(--azul), var(--azul2)); color:#fff; border:0;
+    border-radius:9px; padding:10px 18px; font-size:13px; font-weight:700; cursor:pointer;
+    box-shadow:0 3px 10px -3px rgba(79,70,229,.5); transition:transform .14s ease, box-shadow .14s ease, filter .14s ease;
+  }
+  button.accion:hover { transform:translateY(-1px); box-shadow:var(--sombra-lg); filter:brightness(1.05); }
+  button.accion:active { transform:translateY(0); }
+  button.accion:disabled { opacity:.6; cursor:wait; transform:none; }
+  button.secundaria { background:linear-gradient(135deg, #334155, #1e293b); box-shadow:0 3px 10px -3px rgba(30,41,59,.5); }
+
+  .spinner-wrap { display:flex; align-items:center; gap:10px; padding:14px 4px; color:var(--gris); font-size:12.5px; animation:entrada .2s ease both; }
+  .spinner { width:20px; height:20px; border:2.5px solid var(--linea); border-top-color:var(--azul); border-radius:50%; animation:girar .65s linear infinite; flex-shrink:0; }
+
+  .metodos { display:grid; grid-template-columns:repeat(auto-fill, minmax(262px,1fr)); gap:11px; margin-bottom:14px; }
+  .metodo {
+    border:1px solid var(--linea); border-radius:12px; padding:12px 13px; font-size:12px; line-height:1.5;
+    background:#fbfbfe; transition:transform .15s ease, box-shadow .15s ease; animation:entrada .4s ease both;
+  }
+  .metodo:hover { transform:translateY(-2px); box-shadow:var(--sombra-lg); }
   .metodo.prob { border-left:4px solid var(--verde); }
-  .metodo.no_prob { border-left:4px solid #d97706; }
-  .metodo strong { display:block; font-size:13px; margin-bottom:2px; }
-  .pill { display:inline-block; font-size:10px; padding:1px 7px; border-radius:999px; margin-bottom:6px; }
-  .pill.prob { background:#ecfdf5; color:#065f46; }
-  .pill.no_prob { background:#fffbeb; color:#92400e; }
-  .aviso { border-left:4px solid var(--rojo); background:var(--malo); padding:10px 12px; font-size:13px; border-radius:0 8px 8px 0; margin-top:8px; }
-  .ok { border-left:4px solid var(--verde); background:var(--bueno); padding:10px 12px; font-size:13px; border-radius:0 8px 8px 0; margin-top:8px; }
-  .pasos { margin:8px 0; padding-left:20px; }
-  .pasos li { font-size:13px; margin-bottom:4px; }
+  .metodo.no_prob { border-left:4px solid var(--ambar); }
+  .metodo strong { display:block; font-size:13.5px; margin-bottom:3px; }
+  .pill { display:inline-block; font-size:10px; font-weight:700; padding:2px 9px; border-radius:999px; margin-bottom:7px; letter-spacing:.02em; }
+  .pill.prob { background:#d1fae5; color:#065f46; }
+  .pill.no_prob { background:#fef3c7; color:#92400e; }
+
+  .aviso, .ok, .conclusion {
+    border-radius:0 10px 10px 0; padding:11px 14px; font-size:13px; line-height:1.55; margin-top:9px;
+    animation:entrada .3s ease both;
+  }
+  .aviso { border-left:4px solid var(--rojo); background:var(--malo); }
+  .ok { border-left:4px solid var(--verde); background:var(--bueno); }
+  .conclusion { border-left:4px solid var(--azul); background:var(--suave); }
+
+  .pasos { margin:10px 0; padding-left:0; list-style:none; counter-reset:paso; }
+  .pasos li {
+    font-size:13px; margin-bottom:8px; padding:9px 12px 9px 40px; position:relative;
+    background:#fbfbfe; border:1px solid var(--linea); border-radius:9px; animation:entrada .3s ease both;
+  }
+  .pasos li::before {
+    counter-increment:paso; content:counter(paso);
+    position:absolute; left:9px; top:50%; transform:translateY(-50%);
+    width:20px; height:20px; border-radius:7px; background:linear-gradient(135deg, var(--azul), var(--azul2));
+    color:#fff; font-size:10.5px; font-weight:800; display:flex; align-items:center; justify-content:center;
+  }
+
+  .chip {
+    display:inline-flex; align-items:center; background:var(--suave); color:var(--azul);
+    border-radius:999px; padding:3px 10px; font-size:11px; font-weight:700; margin:2px;
+    font-variant-numeric:tabular-nums;
+  }
+  .chip.mas { background:var(--linea); color:var(--gris); }
+
   .comparar { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
-  @media (max-width:760px) { .comparar { grid-template-columns:1fr; } .layout { grid-template-columns:1fr; } nav { flex-direction:row; overflow-x:auto; } }
-  .col-malo { border:1px solid #fecaca; border-radius:8px; padding:12px; background:var(--malo); }
-  .col-bueno { border:1px solid #bbf7d0; border-radius:8px; padding:12px; background:var(--bueno); }
-  .col-malo h4, .col-bueno h4 { margin:0 0 8px; font-size:13px; }
-  .stat-line { display:flex; justify-content:space-between; font-size:12px; padding:3px 0; border-bottom:1px solid rgba(0,0,0,.06); }
-  .stat-line span:last-child { font-weight:700; font-variant-numeric:tabular-nums; }
-  table.tabla { border-collapse:collapse; width:100%; font-size:12px; margin-top:8px; }
-  table.tabla th, table.tabla td { border:1px solid #e5e7eb; padding:5px 7px; text-align:right; }
+  @media (max-width:760px) {
+    .comparar { grid-template-columns:1fr; } .layout { grid-template-columns:1fr; }
+    nav { flex-direction:row; overflow-x:auto; height:auto; position:relative; flex-wrap:nowrap; }
+    nav button { flex-shrink:0; }
+  }
+  .col-malo, .col-bueno { border-radius:var(--radio); padding:14px; animation:entrada .35s ease both; }
+  .col-malo { border:1px solid #fecaca; background:var(--malo); }
+  .col-bueno { border:1px solid #bbf7d0; background:var(--bueno); }
+  .col-malo h4, .col-bueno h4 { margin:0 0 10px; font-size:13px; display:flex; align-items:center; gap:6px; }
+  .stat-line { display:flex; justify-content:space-between; font-size:12px; padding:4px 0; border-bottom:1px dashed rgba(0,0,0,.08); }
+  .stat-line span:last-child { font-weight:800; font-variant-numeric:tabular-nums; }
+
+  table.tabla { border-collapse:separate; border-spacing:0; width:100%; font-size:12px; margin-top:9px; border-radius:9px; overflow:hidden; border:1px solid var(--linea); }
+  table.tabla th, table.tabla td { border-bottom:1px solid var(--linea); border-right:1px solid var(--linea); padding:6px 8px; text-align:right; }
+  table.tabla th:last-child, table.tabla td:last-child { border-right:0; }
+  table.tabla th { background:var(--suave); color:#3730a3; font-weight:700; }
   table.tabla th:first-child, table.tabla td:first-child { text-align:left; }
-  .json-box { max-height:280px; overflow:auto; background:#0f172a; color:#dbeafe; border-radius:8px; padding:12px; font-size:11px; line-height:1.5; margin-top:8px; }
+  table.tabla tr:last-child td { border-bottom:0; }
+
+  .json-box { max-height:280px; overflow:auto; background:#0b1023; color:#c7d2fe; border-radius:10px; padding:13px; font-size:11px; line-height:1.55; margin-top:9px; }
   .json-box code { white-space:pre-wrap; overflow-wrap:anywhere; font-family: ui-monospace, monospace; }
-  .error-msg { color:var(--rojo); font-size:13px; margin:8px 0 0; }
-  .conclusion { border-left:4px solid var(--azul); background:var(--suave); padding:12px 14px; border-radius:0 8px 8px 0; font-size:13px; line-height:1.5; margin-top:10px; }
-  .lista-simple { margin:8px 0; padding-left:20px; font-size:13px; line-height:1.5; }
+  .error-msg { color:var(--rojo); font-size:13px; margin:8px 0 0; font-weight:600; }
+  .lista-simple { margin:8px 0; padding-left:20px; font-size:13px; line-height:1.6; }
+
+  .marco { font-size:12.5px; color:var(--gris); margin:2px 0 0; }
+  .poblacion-row { background:#fbfbfe; border:1px solid var(--linea); border-radius:10px; padding:10px; animation:entrada .25s ease both; }
 </style>
 </head>
 <body>
 <header>
-  <h1>MIE · Aula</h1>
+  <h1><span class="glow">🧠</span> MIE · Aula</h1>
   <p>Investigacion de mercados con el motor real de MIE — mismas cifras, mismo trace, cero cajas negras.</p>
 </header>
 <div class="layout">
   <nav id="nav">
     <div class="caso-box">
-      <p>Genera un caso de practica (encuesta ficticia con recoleccion mala y buena) para usar en los simuladores.</p>
+      <p>🎲 Genera un caso de practica (encuesta ficticia con recoleccion mala y buena) para usar en los simuladores.</p>
       <button class="accion" onclick="generarCaso()">Generar caso de practica</button>
       <div class="caso-estado" id="casoEstado">Sin caso cargado todavia.</div>
     </div>
   </nav>
-  <main id="content"></main>
+  <main id="content">
+    <div class="progreso">
+      <span class="txt" id="progTxt">Tema 1 de 11</span>
+      <div class="track"><div class="fill" id="progFill" style="width:9%"></div></div>
+    </div>
+    <div id="contenidoTemas"></div>
+  </main>
 </div>
 <script>
 const $ = id => document.getElementById(id);
@@ -137,25 +257,28 @@ async function api(url, options) {
   return data;
 }
 
+const SPINNER = '<div class="spinner-wrap"><div class="spinner"></div><span>Calculando con el motor de MIE…</span></div>';
+function mostrarCargando(id) { $(id).innerHTML = SPINNER; }
+
 const TEMAS = [
-  {id:'aspectos', nombre:'1 · Aspectos de la investigacion de mercados'},
-  {id:'metodologia', nombre:'2 · Como iniciar una investigacion'},
-  {id:'muestreo', nombre:'3 · Tecnicas de muestreo'},
-  {id:'muestreo-tipos', nombre:'4 · Probabilistico vs no probabilistico'},
-  {id:'tamano-muestra', nombre:'5 · Tamano de muestra'},
-  {id:'tecnicas', nombre:'6 · Tecnicas cuantitativas y cualitativas'},
-  {id:'boleta', nombre:'7 · La boleta de encuesta'},
-  {id:'analisis', nombre:'8 · Analisis e interpretacion'},
-  {id:'spss', nombre:'9 · Intro al analisis con SPSS'},
-  {id:'descriptivo', nombre:'10 · Analisis descriptivo'},
-  {id:'inferencial', nombre:'11 · Analisis inferencial: tabulacion cruzada'},
+  {id:'aspectos', icono:'📚', nombre:'Aspectos de la investigacion de mercados'},
+  {id:'metodologia', icono:'🧭', nombre:'Como iniciar una investigacion'},
+  {id:'muestreo', icono:'🎯', nombre:'Tecnicas de muestreo'},
+  {id:'muestreo-tipos', icono:'⚖️', nombre:'Probabilistico vs no probabilistico'},
+  {id:'tamano-muestra', icono:'📐', nombre:'Tamano de muestra'},
+  {id:'tecnicas', icono:'🔍', nombre:'Tecnicas cuantitativas y cualitativas'},
+  {id:'boleta', icono:'📋', nombre:'La boleta de encuesta'},
+  {id:'analisis', icono:'📊', nombre:'Analisis e interpretacion'},
+  {id:'spss', icono:'💻', nombre:'Intro al analisis con SPSS'},
+  {id:'descriptivo', icono:'📈', nombre:'Analisis descriptivo'},
+  {id:'inferencial', icono:'🔗', nombre:'Analisis inferencial: tabulacion cruzada'},
 ];
 
 function montarNav() {
   const nav = $('nav');
-  TEMAS.forEach(t => {
+  TEMAS.forEach((t, i) => {
     const btn = document.createElement('button');
-    btn.textContent = t.nombre;
+    btn.innerHTML = `<span class="num">${i + 1}</span><span>${t.icono} ${t.nombre}</span>`;
     btn.id = 'nav-' + t.id;
     btn.onclick = () => mostrarTema(t.id);
     nav.appendChild(btn);
@@ -167,6 +290,10 @@ function mostrarTema(id) {
   document.querySelectorAll('nav button[id^="nav-"]').forEach(el => el.classList.remove('activo'));
   $('tema-' + id).classList.add('activo');
   $('nav-' + id).classList.add('activo');
+  const idx = TEMAS.findIndex(t => t.id === id);
+  $('progTxt').textContent = `Tema ${idx + 1} de ${TEMAS.length}`;
+  $('progFill').style.width = `${((idx + 1) / TEMAS.length) * 100}%`;
+  $('contenidoTemas').scrollIntoView({behavior:'smooth', block:'start'});
 }
 
 // ---------------------------------------------------------------- caso
@@ -180,6 +307,7 @@ function actualizarEstadoCaso() {
 }
 
 async function generarCaso() {
+  $('casoEstado').innerHTML = '<span style="display:flex; align-items:center; gap:6px"><span class="spinner" style="width:13px;height:13px;border-width:2px"></span> Generando…</span>';
   try {
     const data = await api('/v1/survey/practice-dataset', {
       method:'POST', headers:{'Content-Type':'application/json'},
@@ -367,17 +495,43 @@ async function simularMuestreo() {
     cluster_count: Number($('sm_clusters').value) || null,
     strata: parseStrata($('sm_strata').value),
   };
+  mostrarCargando('sm_resultado');
   try {
     const data = await api('/v1/survey/sampling-method', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
     const r = data.result;
     $('sm_resultado').innerHTML = `
       <ol class="pasos">${r.procedure_steps.map(p => `<li>${p}</li>`).join('')}</ol>
-      ${r.representativity_warning ? `<div class="aviso">${r.representativity_warning}</div>` : '<div class="ok">Tecnica probabilistica: se puede calcular un margen de error valido.</div>'}
-      <div class="aviso"><strong>Error comun con esta tecnica:</strong> ${r.error_comun}</div>
-      <pre class="json-box"><code>${JSON.stringify({parameters:r.parameters, selection:r.selection}, null, 2)}</code></pre>`;
+      ${renderSeleccion(r)}
+      ${r.representativity_warning ? `<div class="aviso">${r.representativity_warning}</div>` : '<div class="ok">✅ Tecnica probabilistica: se puede calcular un margen de error valido.</div>'}
+      <div class="aviso"><strong>Error comun con esta tecnica:</strong> ${r.error_comun}</div>`;
   } catch (e) {
     $('sm_resultado').innerHTML = `<p class="error-msg">${e.message}</p>`;
   }
+}
+
+function renderSeleccion(r) {
+  const s = r.selection || {};
+  const p = r.parameters || {};
+  let html = '';
+  if (s.selected_positions) {
+    html += '<p class="marco">Unidades seleccionadas (posicion en el marco muestral):</p><div>';
+    html += s.selected_positions.map(n => `<span class="chip">#${n}</span>`).join('');
+    if (s.truncated) html += `<span class="chip mas">+${s.selected_count - s.selected_positions.length} mas</span>`;
+    html += '</div>';
+  }
+  if (s.strata_allocation || s.quota_allocation) {
+    const alloc = s.strata_allocation || s.quota_allocation;
+    html += `<table class="tabla" style="margin-top:10px">
+      <tr><th>Grupo</th><th>% poblacion</th><th>Encuestas asignadas</th></tr>
+      ${alloc.map(a => `<tr><td>${a.name}</td><td>${(a.population_share * 100).toFixed(1)}%</td><td>${a.assigned_sample}</td></tr>`).join('')}
+      </table>`;
+  }
+  if (s.clusters_selected) {
+    html += `<p class="marco">Conglomerados elegidos de ${p.cluster_count} (≈${p.avg_units_per_cluster} unidades cada uno):</p><div>`;
+    html += s.clusters_selected.map(n => `<span class="chip">Conglomerado ${n}</span>`).join('');
+    html += '</div>';
+  }
+  return html || '<p class="marco">Esta tecnica no selecciona al azar — ver el procedimiento arriba.</p>';
 }
 
 function seccionMuestreoTipos() {
@@ -479,13 +633,13 @@ async function calcularTamanoMuestra() {
     expected_proportion: 0.5,
     expected_response_rate: 0.7,
   };
+  mostrarCargando('ts_resultado');
   try {
     const data = await api('/v1/survey/sample-size-quick', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
     const r = data.result;
     $('ts_resultado').innerHTML = `
-      <div class="conclusion">${r.guidance}</div>
-      ${r.results.map(tarjetaResultadoPoblacion).join('')}
-      <pre class="json-box"><code>${JSON.stringify(data.trace, null, 2)}</code></pre>`;
+      <div class="conclusion">🧭 ${r.guidance}</div>
+      ${r.results.map(tarjetaResultadoPoblacion).join('')}`;
   } catch (e) {
     $('ts_resultado').innerHTML = `<p class="error-msg">${e.message}</p>`;
   }
@@ -525,11 +679,12 @@ async function generarBoleta() {
     business_idea: $('bo_idea').value,
     sensitive_topic: $('bo_sensible').checked,
   };
+  mostrarCargando('bo_resultado');
   try {
     const data = await api('/v1/survey/generate-quick', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
     const r = data.result;
     $('bo_resultado').innerHTML = `
-      <div class="conclusion">${r.guidance}</div>
+      <div class="conclusion">🧭 ${r.guidance}</div>
       ${r.results.map(item => `
         <div class="card" style="margin-top:10px">
           <h3>${item.name}${item.role ? ` (${item.role})` : ''}</h3>
@@ -571,6 +726,7 @@ async function analizarUnaCalidad(calidad) {
 
 async function analizarCaso() {
   if (!state.practice) { $('an_resultado').innerHTML = '<p class="error-msg">Primero genera el caso de practica.</p>'; return; }
+  mostrarCargando('an_resultado');
   try {
     const data = await analizarUnaCalidad($('an_calidad').value);
     const r = data.result;
@@ -617,6 +773,7 @@ function tarjetaNumerica(pregunta, analysis) {
 
 async function compararDescriptivo() {
   if (!state.practice) { $('desc_resultado').innerHTML = '<p class="error-msg">Primero genera el caso de practica.</p>'; return; }
+  mostrarCargando('desc_resultado');
   try {
     const [malo, bueno] = await Promise.all([analizarUnaCalidad('malo'), analizarUnaCalidad('bueno')]);
     const cat = (data, id) => data.result.questions.find(q => q.id === id) || {};
@@ -634,6 +791,7 @@ async function compararDescriptivo() {
 
 async function verImpactoEstudio() {
   if (!state.practice) { $('desc_impacto').innerHTML = '<p class="error-msg">Primero genera el caso de practica.</p>'; return; }
+  mostrarCargando('desc_impacto');
   try {
     const resultados = {};
     for (const calidad of ['malo', 'bueno']) {
@@ -726,6 +884,7 @@ async function compararCrosstab() {
   if (!state.practice) { $('ct_resultado').innerHTML = '<p class="error-msg">Primero genera el caso de practica.</p>'; return; }
   const rowQ = $('ct_fila').value, colQ = $('ct_columna').value;
   if (!rowQ || !colQ) { $('ct_resultado').innerHTML = '<p class="error-msg">Elige variable fila y columna.</p>'; return; }
+  mostrarCargando('ct_resultado');
   try {
     const pedir = calidad => {
       const dataset = state.practice.datasets[calidad];
@@ -750,7 +909,7 @@ async function compararCrosstab() {
 // -------------------------------------------------------------- boot
 
 function render() {
-  $('content').innerHTML = [
+  $('contenidoTemas').innerHTML = [
     LECCION_ASPECTOS,
     LECCION_METODOLOGIA,
     seccionMuestreo(),

@@ -2369,7 +2369,21 @@ def _simulate_sampling_method(request: SamplingMethodRequest) -> dict[str, Any]:
     procedure_steps: list[str] = []
     representativity_warning: str | None = None
 
-    if method_id == "sistematico":
+    if method_id == "aleatorio_simple":
+        chosen = sorted(rng.sample(range(1, request.population_size + 1), request.sample_size))
+        parameters = {"population_size": request.population_size, "sample_size": request.sample_size}
+        selection = {
+            "selected_positions": chosen[:30],
+            "truncated": len(chosen) > 30,
+            "selected_count": len(chosen),
+        }
+        procedure_steps = [
+            f"Numerar del 1 al {request.population_size} a toda la poblacion (marco muestral)",
+            f"Elegir {request.sample_size} numeros al azar, sin repetir, con la misma"
+            " probabilidad cada uno",
+            f"Encuestar a las {len(chosen)} unidades cuyo numero salio elegido",
+        ]
+    elif method_id == "sistematico":
         k = max(1, request.population_size // request.sample_size)
         start = rng.randint(1, k)
         positions = [
