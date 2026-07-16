@@ -46,8 +46,10 @@ Funciona hoy, con datos reales del **Censo de Población y Vivienda 2024**:
 - `POST /v1/survey/analyze` — analiza respuestas anonimizadas: distribuciones, medidas de tendencia central y dispersión, términos y correlaciones simples
 - `GET /v1/survey/sampling-methods` — catálogo de técnicas de muestreo (probabilísticas y no probabilísticas) con errores comunes de cada una
 - `POST /v1/survey/sampling-method` — simula la selección de una técnica de muestreo concreta, paso a paso
-- `POST /v1/survey/crosstab` — tabulación cruzada con chi-cuadrado, grados de libertad, p-valor y Cramér's V
+- `POST /v1/survey/crosstab` — tabulación cruzada con chi-cuadrado, grados de libertad, p-valor, Cramér's V y detección de la falacia "mayoría + mayoría"
 - `POST /v1/survey/practice-dataset` — genera un caso de encuesta sintético en pares "recolección mala / recolección buena" para practicar
+- `POST /v1/survey/sample-size-quick` — tamaño de muestra sin censo, para una o varias poblaciones (`populations`) a la vez, con finita e infinita mostradas juntas
+- `POST /v1/survey/generate-quick` — boleta sin censo por cada población declarada, con modo `sensitive_topic` para preguntas indirectas
 - `POST /v1/competition` — matriz competitiva con puntajes por precio, acceso, confianza, canales y diferenciación
 - `POST /v1/signals` — agrega señales digitales permitidas con fiabilidad declarada
 - `POST /v1/simulation` — crea job de simulación Monte Carlo con ≥10.000 corridas

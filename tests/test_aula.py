@@ -185,6 +185,34 @@ def test_crosstab_valores_conocidos_2x2():
     assert result["significant"] is True
 
 
+def test_crosstab_detecta_falacia_mayoria_mas_mayoria():
+    """El ejemplo del docente: mayoria mujeres + mayoria dijo 'si' no implica que la
+    mayoria de mujeres haya dicho 'si' -- aqui solo el 55.6% de las mujeres lo hizo."""
+    rows = (
+        [{"genero": "mujer", "compra": "si"}] * 50
+        + [{"genero": "mujer", "compra": "no"}] * 40
+        + [{"genero": "hombre", "compra": "si"}] * 10
+    )
+    from mie.main import CrosstabRequest, _survey_crosstab
+
+    request = CrosstabRequest(
+        survey_id="manual", responses=rows, row_question="genero", column_question="compra"
+    )
+    result = _survey_crosstab(request)
+    assert any("falacia de 'mayoria + mayoria'" in w for w in result["warnings"])
+
+
+def test_crosstab_no_marca_falacia_cuando_la_mayoria_si_coincide():
+    rows = [{"genero": "mujer", "compra": "si"}] * 90 + [{"genero": "hombre", "compra": "no"}] * 10
+    from mie.main import CrosstabRequest, _survey_crosstab
+
+    request = CrosstabRequest(
+        survey_id="manual", responses=rows, row_question="genero", column_question="compra"
+    )
+    result = _survey_crosstab(request)
+    assert not any("falacia de 'mayoria + mayoria'" in w for w in result["warnings"])
+
+
 def test_crosstab_pregunta_inexistente_da_error(client):
     generated = client.post(
         "/v1/survey/practice-dataset",
@@ -242,9 +270,13 @@ def test_sample_size_quick_sin_censo(client):
     )
     assert response.status_code == 200
     result = response.json()["result"]
-    assert result["population_size"] == 12000
-    assert result["sample"]["completed_responses_required"] > 0
-    assert result["sample"]["invitations_required"] >= result["sample"]["completed_responses_required"]
+    assert result["population_count"] == 1
+    item = result["results"][0]
+    assert item["population_size"] == 12000
+    assert item["sample"]["completed_responses_required"] > 0
+    assert item["sample"]["invitations_required"] >= item["sample"]["completed_responses_required"]
+    assert item["sample"]["infinite_population_estimate"] > 0
+    assert item["sample"]["comparison_note"]
 
 
 def test_sample_size_quick_coincide_con_formula_geografica():
@@ -255,7 +287,45 @@ def test_sample_size_quick_coincide_con_formula_geografica():
         SampleSizeQuickRequest(population_size=4000, confidence_level=0.95, margin_error=0.05)
     )
     formula = _sample_size_formula(4000, 0.95, 0.05, 0.5, 0.7)
-    assert quick["sample"]["completed_responses_required"] == formula["completed_responses"]
+    assert quick["results"][0]["sample"]["completed_responses_required"] == formula["completed_responses"]
+
+
+def test_sample_size_quick_finita_e_infinita_casi_iguales_con_poblacion_grande(client):
+    """Con una poblacion grande, finita e infinita deben ser casi iguales (tal como se enseña)."""
+    response = client.post(
+        "/v1/survey/sample-size-quick",
+        json={"population_size": 500000, "confidence_level": 0.95, "margin_error": 0.05},
+    )
+    sample = response.json()["result"]["results"][0]["sample"]
+    finita = sample["completed_responses_required"]
+    infinita = sample["infinite_population_estimate"]
+    assert abs(finita - infinita) / infinita <= 0.05
+
+
+def test_sample_size_quick_multipoblacion(client):
+    """Dos poblaciones (ej. ninos que usan vs padres que compran) devuelven dos resultados."""
+    response = client.post(
+        "/v1/survey/sample-size-quick",
+        json={
+            "populations": [
+                {"name": "Ninos", "role": "usuario", "population_size": 50000},
+                {"name": "Padres de familia", "role": "comprador", "population_size": 250000},
+            ],
+            "confidence_level": 0.95,
+            "margin_error": 0.05,
+        },
+    )
+    assert response.status_code == 200
+    result = response.json()["result"]
+    assert result["population_count"] == 2
+    names = {item["name"] for item in result["results"]}
+    assert names == {"Ninos", "Padres de familia"}
+    assert "Dos grupos" in result["guidance"]
+
+
+def test_sample_size_quick_sin_poblacion_da_error(client):
+    response = client.post("/v1/survey/sample-size-quick", json={})
+    assert response.status_code == 400
 
 
 def test_generate_quick_sin_censo(client):
@@ -270,8 +340,10 @@ def test_generate_quick_sin_censo(client):
     )
     assert response.status_code == 200
     result = response.json()["result"]
-    assert result["question_count"] > 0
-    assert "Cochabamba" in result["blocks"][0]["questions"][0]["text"]
+    assert result["population_count"] == 1
+    item = result["results"][0]
+    assert item["question_count"] > 0
+    assert "Cochabamba" in item["blocks"][0]["questions"][0]["text"]
 
 
 def test_generate_quick_usa_etiqueta_generica_si_no_se_da_zona(client):
@@ -282,6 +354,46 @@ def test_generate_quick_usa_etiqueta_generica_si_no_se_da_zona(client):
     assert response.status_code == 200
     result = response.json()["result"]
     assert result["location_label"] == "tu zona objetivo"
+
+
+def test_generate_quick_multipoblacion_dos_boletas(client):
+    """El caso de Diego: tenis ortopedicos -- ninos (usan) y padres (compran), dos boletas."""
+    response = client.post(
+        "/v1/survey/generate-quick",
+        json={
+            "populations": [
+                {"name": "Ninos", "role": "usuario", "population_size": 50000},
+                {"name": "Padres de familia", "role": "comprador", "population_size": 250000},
+            ],
+            "objective": "Validar demanda de tenis ortopedicos infantiles",
+        },
+    )
+    assert response.status_code == 200
+    result = response.json()["result"]
+    assert result["population_count"] == 2
+    assert len(result["results"]) == 2
+    for item in result["results"]:
+        assert item["question_count"] > 0
+
+
+def test_generate_quick_tema_sensible_usa_preguntas_indirectas(client):
+    response = client.post(
+        "/v1/survey/generate-quick",
+        json={
+            "population_size": 5000,
+            "objective": "Validar demanda de asesoria de imagen personal",
+            "sensitive_topic": True,
+        },
+    )
+    assert response.status_code == 200
+    demand_block = next(
+        block
+        for block in response.json()["result"]["results"][0]["blocks"]
+        if block["id"] == "demand"
+    )
+    interest_question = next(q for q in demand_block["questions"] if q["id"] == "interest_level")
+    assert "Pregunta indirecta" in interest_question["rationale"]
+    assert "tu entorno" in interest_question["text"]
 
 
 # ------------------------------------------------------------------ /aula

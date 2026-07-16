@@ -58,16 +58,49 @@ catálogo de errores típicos, no sólo el generador de datos:
   para decidir. Aplica a cualquier dataset, no sólo al de práctica.
 
 Los temas 5 y 7 **no dependen del censo real de Bolivia**: piden la
-población objetivo como número simple (`population_size`), igual que ya
-hace el simulador de muestreo del tema 3. Esto es deliberado — ver §8:
-así el Aula entero funciona igual en la computadora del docente, en la
-red local o publicado en internet, sin necesitar los microdatos censales
-pesados. La versión geo-real (`POST /v1/survey/sample-size` y
+población objetivo como número simple (`population_size` o una lista
+`populations`), igual que ya hace el simulador de muestreo del tema 3.
+Esto es deliberado — ver §8: así el Aula entero funciona igual en la
+computadora del docente, en la red local o publicado en internet, sin
+necesitar los microdatos censales pesados. La versión geo-real
+(`POST /v1/survey/sample-size` y
 `POST /v1/survey/generate`, que sí resuelven un municipio contra el censo)
 sigue existiendo y la usa el Panel de Inspección (`/inspector`), pensado
 para la versión de escritorio con datos descargados.
 
-## 4. Caso de práctica pareado (malo/bueno)
+## 4. Poblaciones múltiples, finita/infinita y la falacia de mayorías
+
+Estos tres puntos vienen directamente de clases grabadas del docente
+(`docs/07-aula-docencia.md` se actualiza con lo que realmente se enseña, no
+al revés):
+
+- **Una, dos o tres poblaciones**: `POST /v1/survey/sample-size-quick` y
+  `POST /v1/survey/generate-quick` aceptan `populations: [{name, role,
+  population_size}, ...]` en vez de un solo `population_size`. El caso de
+  clase (tenis ortopédicos: los niños usan, los padres compran y pagan) se
+  practica declarando dos poblaciones — cada una recibe su propia muestra
+  y su propia boleta. El campo `guidance` de la respuesta explica cuándo
+  hacen falta 1, 2 o 3+ grupos, con los mismos ejemplos que se enseñan en
+  clase (tema 2 del panel).
+- **Finita e infinita, siempre juntas**: `_sample_size_formula` calcula
+  ambas y las devuelve una al lado de la otra (`completed_responses_required`
+  vs `infinite_population_estimate`) más un `comparison_note` explicando
+  que casi siempre son similares — la justificación importa más que
+  acertar el umbral exacto de un autor.
+- **La falacia de "mayoría + mayoría"**: `POST /v1/survey/crosstab` detecta
+  cuándo la categoría mayoritaria de una pregunta y la categoría
+  mayoritaria de otra no necesariamente se solapan (el ejemplo de clase:
+  la mayoría encuestada son mujeres y la mayoría dijo que compraría, pero
+  eso no prueba que la mayoría de compradoras sean mujeres comprando para
+  sí mismas). Cuando la detecta, la agrega a `warnings` con los nombres de
+  categoría reales de esa tabla, no un texto genérico.
+- **Preguntas indirectas para temas sensibles**: `POST /v1/survey/generate-quick`
+  acepta `sensitive_topic: true`, que cambia dos preguntas del bloque de
+  interés por su versión indirecta (pregunta por lo que percibe del
+  entorno en vez de exponer directamente al encuestado) — la técnica que
+  se enseña para estudios de imagen, salud o autoestima.
+
+## 5. Caso de práctica pareado (malo/bueno)
 
 `POST /v1/survey/practice-dataset` genera respuestas sintéticas de encuesta
 para el caso guía ("María, comida premium para mascotas, Cochabamba"), en
@@ -85,7 +118,7 @@ pares de escenario sobre la misma pregunta de negocio:
 El resultado es compatible tal cual con `/v1/survey/analyze` y
 `/v1/survey/crosstab` (no hace falta pasar por `/v1/survey/import`).
 
-## 5. Cómo correrlo en clase
+## 6. Cómo correrlo en clase
 
 Con doble clic en `Abrir Aula MIE.bat` (Windows): levanta MIE en la red
 local (`0.0.0.0`, no sólo `127.0.0.1`) e imprime dos links — el tuyo
@@ -104,7 +137,7 @@ Manual (cualquier SO):
 Esto sigue siendo "red local del aula": MIE no publica nada en internet,
 igual que declara el README para `/inspector`.
 
-## 6. Acceso opcional con código
+## 7. Acceso opcional con código
 
 `/aula` es de acceso libre por defecto (como el resto de la API pública de
 MIE — sin rutas privilegiadas, ver `03-arquitectura.md` §5). Si quieres
@@ -153,7 +186,7 @@ pueden automatizar desde aquí):
    contenido, pensado para compartir).
 6. Opcional: definir `AULA_ACCESS_CODE` en Vercel → Project Settings →
    Environment Variables, si se quiere pedir un código antes de entrar
-   (ver §6). Sin esa variable, la versión pública queda abierta a
+   (ver §7). Sin esa variable, la versión pública queda abierta a
    cualquiera con el link — a diferencia de la red local del aula, esto
    **sí es internet público**, así que conviene definir un código si el
    contenido no debe ser totalmente abierto.
@@ -161,7 +194,7 @@ pueden automatizar desde aquí):
 **Diferencia con la versión de escritorio**: la versión pública en Vercel
 no trae los microdatos censales de Bolivia (están en `.gitignore`, pesan
 cientos de MB). El Aula funciona igual de completa porque ya no depende de
-ellos (§2), pero `/inspector` y los endpoints censales (`/v1/population`,
+ellos (§3), pero `/inspector` y los endpoints censales (`/v1/population`,
 `/v1/census/*`, mapas, TAM/SAM/SOM) devuelven error sin datos — esos siguen
 siendo exclusivos de la versión que corre el docente con
 `Abrir Panel MIE.bat` y los microdatos descargados.

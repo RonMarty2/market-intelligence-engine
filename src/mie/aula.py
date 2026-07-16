@@ -240,6 +240,26 @@ const LECCION_METODOLOGIA = seccionLeccion('metodologia',
      <li>Diseñar el <strong>instrumento</strong>: boleta/cuestionario (tema 7).</li>
      <li>Recolectar, <strong>analizar</strong> (temas 8, 9, 10 y 11) y concluir.</li>
    </ol>
+   <h3>¿Una poblacion, dos o tres?</h3>
+   <p>El error mas comun al iniciar: creer que solo hay un grupo a estudiar. Pregunta siempre
+   <strong>quien usa el producto</strong> y <strong>quien decide comprarlo</strong> — a veces son
+   la misma persona, a veces no.</p>
+   <ul>
+     <li><strong>Un grupo</strong> alcanza cuando quien usa el producto es tambien quien decide
+     comprarlo (ej.: alguien que compra ropa deportiva para si mismo).</li>
+     <li><strong>Dos grupos</strong> hacen falta cuando quien usa el producto NO es quien decide o
+     paga (ej. de clase: tenis ortopedicos para ninos — los ninos los usan y su opinion de color/
+     diseño importa, pero son los <em>padres de familia</em> quienes deciden, pagan y eligen donde
+     comprar. Son dos investigaciones separadas, con su propia muestra y su propia boleta cada
+     una).</li>
+     <li><strong>Tres grupos o mas</strong> aparecen cuando el mismo producto llega al mercado por
+     canales distintos con logicas de compra distintas (ej.: un producto que se vende a la vez a
+     consumidores finales, a tiendas intermediarias y a empresas — cada canal decide diferente).</li>
+   </ul>
+   <div class="aviso">Error comun: mandar una sola encuesta mezclando "quien usa" y "quien compra"
+   y despues no poder explicar en la defensa por que el precio o el canal no cuadra con lo que
+   dijeron los usuarios. El tema 5 y el tema 7 de este panel te dejan declarar varias poblaciones
+   a la vez, justo para practicar esta decision.</div>
    <h3>Caso guia de este panel</h3>
    <p>Usamos el mismo caso de todo MIE: <strong>Maria, estudiante en Cochabamba</strong>, evalua si
    lanzar una linea de comida premium para mascotas. Genera el "caso de practica" en la barra
@@ -247,8 +267,8 @@ const LECCION_METODOLOGIA = seccionLeccion('metodologia',
    <h3>Una decision mala empieza mucho antes de analizar</h3>
    <p>La mayoria de "malas decisiones" de un estudio no ocurren al calcular el promedio: ocurren
    antes — al elegir mal la tecnica de muestreo, al no calcular el tamano de muestra, al redactar
-   una pregunta ambigua en la boleta, o al leer mal una tabla cruzada. Este panel marca ese tipo de
-   error en cada tema, no solo en los datos.</p>`
+   una pregunta ambigua en la boleta, al no separar tus poblaciones, o al leer mal una tabla
+   cruzada. Este panel marca ese tipo de error en cada tema, no solo en los datos.</p>`
 );
 
 const LECCION_TECNICAS = seccionLeccion('tecnicas',
@@ -382,15 +402,48 @@ function seccionMuestreoTipos() {
   </section>`;
 }
 
+// ------------------------------------------------ poblaciones (1, 2, 3 o mas)
+
+function filaPoblacion(nombre, rol, tam) {
+  const div = document.createElement('div');
+  div.className = 'fila poblacion-row';
+  div.innerHTML = `
+    <div><label>Nombre del grupo</label><input class="pob-nombre" value="${nombre}"></div>
+    <div><label>Rol (usuario, comprador, canal…)</label><input class="pob-rol" value="${rol}"></div>
+    <div><label>Poblacion</label><input class="pob-size" type="number" min="1" value="${tam}"></div>
+    <div><button type="button" class="accion secundaria" onclick="this.closest('.poblacion-row').remove()">Quitar</button></div>`;
+  return div;
+}
+
+function agregarPoblacion(prefix, nombre, rol, tam) {
+  $(prefix + '_poblaciones').appendChild(filaPoblacion(nombre || '', rol || '', tam || 1000));
+}
+
+function leerPoblaciones(prefix) {
+  const filas = $(prefix + '_poblaciones').querySelectorAll('.poblacion-row');
+  return Array.from(filas)
+    .map(row => ({
+      name: row.querySelector('.pob-nombre').value.trim() || 'Poblacion',
+      role: row.querySelector('.pob-rol').value.trim() || null,
+      population_size: Number(row.querySelector('.pob-size').value),
+    }))
+    .filter(p => p.population_size > 0);
+}
+
+function bloquePoblaciones(prefix) {
+  return `<div id="${prefix}_poblaciones"></div>
+    <button type="button" class="accion secundaria" onclick="agregarPoblacion('${prefix}', '', '', 1000)">+ Agregar otra poblacion (ej. quien decide la compra)</button>`;
+}
+
 // -------------------------------------------------------------- 5: tamano de muestra
 
 function seccionTamanoMuestra() {
   return `<section class="tema" id="tema-tamano-muestra">
     <h2>5 · Determinacion del tamano de muestra</h2>
-    <p class="subt">Formula real de MIE (n0 = z²p(1-p)/e²; ajuste por poblacion finita). Declara tu poblacion objetivo como numero — la version de escritorio (Panel de Inspeccion) puede resolverla contra el censo real de Bolivia.</p>
+    <p class="subt">Formula real de MIE (n0 = z²p(1-p)/e²; ajuste por poblacion finita, mostradas juntas). Declara una o varias poblaciones como numero — la version de escritorio (Panel de Inspeccion) puede resolverlas contra el censo real de Bolivia.</p>
     <div class="card">
-      <div class="fila">
-        <div><label>Poblacion objetivo</label><input id="ts_pop" type="number" value="12000" min="1"></div>
+      ${bloquePoblaciones('ts')}
+      <div class="fila" style="margin-top:10px">
         <div><label>Confianza</label><select id="ts_conf"><option value="0.90">90%</option><option value="0.95" selected>95%</option><option value="0.99">99%</option></select></div>
         <div><label>Margen de error</label><input id="ts_margen" type="number" value="0.05" step="0.01"></div>
       </div>
@@ -400,9 +453,27 @@ function seccionTamanoMuestra() {
   </section>`;
 }
 
+function inicializarPoblacionesPorDefecto() {
+  agregarPoblacion('ts', 'Poblacion objetivo', '', 12000);
+  agregarPoblacion('bo', 'Poblacion objetivo', '', 12000);
+}
+
+function tarjetaResultadoPoblacion(item) {
+  return `<div style="margin-bottom:10px; border-bottom:1px solid #e5e7eb; padding-bottom:8px">
+    <strong style="font-size:13px">${item.name}${item.role ? ` (${item.role})` : ''}</strong>
+    <div class="stat-line"><span>Poblacion declarada</span><span>${fmt(item.population_size)}</span></div>
+    <div class="stat-line"><span>Encuestas completas necesarias (finita)</span><span>${fmt(item.sample.completed_responses_required)}</span></div>
+    <div class="stat-line"><span>Estimado con poblacion infinita</span><span>${fmt(item.sample.infinite_population_estimate)}</span></div>
+    <div class="stat-line"><span>Invitaciones sugeridas</span><span>${fmt(item.sample.invitations_required)}</span></div>
+    <p style="font-size:12px; margin:6px 0 0">${item.sample.comparison_note}</p>
+  </div>`;
+}
+
 async function calcularTamanoMuestra() {
+  const populations = leerPoblaciones('ts');
+  if (!populations.length) { $('ts_resultado').innerHTML = '<p class="error-msg">Agrega al menos una poblacion.</p>'; return; }
   const body = {
-    population_size: Number($('ts_pop').value),
+    populations,
     confidence_level: Number($('ts_conf').value),
     margin_error: Number($('ts_margen').value),
     expected_proportion: 0.5,
@@ -412,9 +483,8 @@ async function calcularTamanoMuestra() {
     const data = await api('/v1/survey/sample-size-quick', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
     const r = data.result;
     $('ts_resultado').innerHTML = `
-      <div class="stat-line"><span>Poblacion objetivo</span><span>${fmt(r.population_size)}</span></div>
-      <div class="stat-line"><span>Encuestas completas necesarias</span><span>${fmt(r.sample.completed_responses_required)}</span></div>
-      <div class="stat-line"><span>Invitaciones sugeridas</span><span>${fmt(r.sample.invitations_required)}</span></div>
+      <div class="conclusion">${r.guidance}</div>
+      ${r.results.map(tarjetaResultadoPoblacion).join('')}
       <pre class="json-box"><code>${JSON.stringify(data.trace, null, 2)}</code></pre>`;
   } catch (e) {
     $('ts_resultado').innerHTML = `<p class="error-msg">${e.message}</p>`;
@@ -426,11 +496,12 @@ async function calcularTamanoMuestra() {
 function seccionBoleta() {
   return `<section class="tema" id="tema-boleta">
     <h2>7 · La boleta de encuesta</h2>
-    <p class="subt">MIE genera un cuestionario base editable, con la razon de cada pregunta.</p>
+    <p class="subt">MIE genera un cuestionario por cada poblacion que declares, con la razon de cada pregunta.</p>
     <div class="card">
-      <div class="fila">
-        <div><label>Poblacion objetivo</label><input id="bo_pop" type="number" value="12000" min="1"></div>
+      ${bloquePoblaciones('bo')}
+      <div class="fila" style="margin-top:10px">
         <div><label>Zona (texto libre)</label><input id="bo_mun" value="tu zona objetivo"></div>
+        <div><label><input type="checkbox" id="bo_sensible"> Tema sensible (usar preguntas indirectas)</label></div>
       </div>
       <div class="fila">
         <div style="flex:1"><label>Objetivo del estudio</label><input id="bo_obj" style="width:100%" value="Validar demanda de comida premium para mascotas"></div>
@@ -445,21 +516,29 @@ function seccionBoleta() {
 }
 
 async function generarBoleta() {
+  const populations = leerPoblaciones('bo');
+  if (!populations.length) { $('bo_resultado').innerHTML = '<p class="error-msg">Agrega al menos una poblacion.</p>'; return; }
   const body = {
-    population_size: Number($('bo_pop').value),
+    populations,
     location_label: $('bo_mun').value,
     objective: $('bo_obj').value,
     business_idea: $('bo_idea').value,
+    sensitive_topic: $('bo_sensible').checked,
   };
   try {
     const data = await api('/v1/survey/generate-quick', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
     const r = data.result;
     $('bo_resultado').innerHTML = `
-      <div class="stat-line"><span>Preguntas generadas</span><span>${r.question_count}</span></div>
-      <div class="stat-line"><span>Muestra requerida</span><span>${fmt(r.sample.completed_responses_required)}</span></div>
-      ${r.blocks.map(b => `
-        <div style="margin-top:10px"><strong>${b.title || b.name || 'Bloque'}</strong>
-          <ol class="pasos">${(b.questions || []).map(q => `<li>${q.text}${q.rationale ? ` <em style="color:#64748b">(${q.rationale})</em>` : ''}</li>`).join('')}</ol>
+      <div class="conclusion">${r.guidance}</div>
+      ${r.results.map(item => `
+        <div class="card" style="margin-top:10px">
+          <h3>${item.name}${item.role ? ` (${item.role})` : ''}</h3>
+          <div class="stat-line"><span>Preguntas generadas</span><span>${item.question_count}</span></div>
+          <div class="stat-line"><span>Muestra requerida</span><span>${fmt(item.sample.completed_responses_required)}</span></div>
+          ${item.blocks.map(b => `
+            <div style="margin-top:10px"><strong>${b.title || b.name || 'Bloque'}</strong>
+              <ol class="pasos">${(b.questions || []).map(q => `<li>${q.text}${q.rationale ? ` <em style="color:#64748b">(${q.rationale})</em>` : ''}</li>`).join('')}</ol>
+            </div>`).join('')}
         </div>`).join('')}`;
   } catch (e) {
     $('bo_resultado').innerHTML = `<p class="error-msg">${e.message}</p>`;
@@ -688,6 +767,7 @@ function render() {
 
 montarNav();
 render();
+inicializarPoblacionesPorDefecto();
 mostrarTema('aspectos');
 restaurarCaso();
 cargarCatalogoMuestreo();

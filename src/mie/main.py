@@ -417,8 +417,15 @@ class SurveyGenerateRequest(SurveySampleSizeRequest):
     include_open_questions: bool = True
 
 
-class SampleSizeQuickRequest(BaseModel):
+class PopulationDefinition(BaseModel):
+    name: str = Field(min_length=1)
+    role: str | None = None
     population_size: int = Field(gt=0)
+
+
+class SampleSizeQuickRequest(BaseModel):
+    population_size: int | None = Field(default=None, gt=0)
+    populations: list[PopulationDefinition] = []
     confidence_level: float = Field(default=0.95, gt=0, lt=1)
     margin_error: float = Field(default=0.05, gt=0, lt=1)
     expected_proportion: float = Field(default=0.5, gt=0, lt=1)
@@ -430,6 +437,7 @@ class SurveyGenerateQuickRequest(SampleSizeQuickRequest):
     business_idea: str | None = Field(default=None, min_length=3)
     location_label: str | None = Field(default=None, min_length=2)
     include_open_questions: bool = True
+    sensitive_topic: bool = False
 
 
 class SurveyQuestionDefinition(BaseModel):
@@ -940,18 +948,21 @@ def _sample_size_formula(
     expected_proportion: float,
     expected_response_rate: float,
 ) -> dict[str, Any]:
-    """Formula de muestra finita, sin depender del censo (reusa `_z_score`)."""
+    """Formula de muestra finita e infinita, sin depender del censo (reusa `_z_score`).
+
+    Calcula ambas a proposito: la diferencia entre poblacion finita e infinita
+    casi siempre es chica, y la justificacion de cual usar importa mas que el
+    umbral exacto de algun autor (docs/07-aula-docencia.md).
+    """
     z_score = _z_score(confidence_level)
+    infinite_sample = (
+        (z_score**2) * expected_proportion * (1 - expected_proportion) / (margin_error**2)
+    )
+    infinite_population_estimate = math.ceil(infinite_sample)
     if target_population == 0:
         completed_responses = 0
         raw_sample_size = 0.0
     else:
-        infinite_sample = (
-            (z_score**2)
-            * expected_proportion
-            * (1 - expected_proportion)
-            / (margin_error**2)
-        )
         raw_sample_size = (
             target_population
             * infinite_sample
@@ -964,11 +975,39 @@ def _sample_size_formula(
         if completed_responses
         else 0
     )
+
+    if infinite_population_estimate:
+        pct_difference = round(
+            abs(infinite_population_estimate - completed_responses)
+            / infinite_population_estimate
+            * 100,
+            1,
+        )
+    else:
+        pct_difference = 0.0
+    if pct_difference <= 5:
+        comparison_note = (
+            f"Poblacion finita ({completed_responses}) y poblacion infinita"
+            f" ({infinite_population_estimate}) dan un resultado casi identico"
+            f" (diferencia de {pct_difference}%): no importa tanto cual elijas,"
+            " lo que te van a pedir es que justifiques tu eleccion, no que"
+            " adivines el umbral exacto de un autor."
+        )
+    else:
+        comparison_note = (
+            f"Poblacion finita ({completed_responses}) y poblacion infinita"
+            f" ({infinite_population_estimate}) difieren bastante"
+            f" ({pct_difference}%): con una poblacion tan chica, usar la formula"
+            " finita es la eleccion correcta -- te ahorra encuestas innecesarias."
+        )
+
     return {
         "z_score": z_score,
         "completed_responses": completed_responses,
         "invitations_required": invitations_required,
         "raw_sample_size": round(raw_sample_size, 3),
+        "infinite_population_estimate": infinite_population_estimate,
+        "comparison_note": comparison_note,
     }
 
 
@@ -1006,6 +1045,8 @@ def _survey_sample_size(
             "completed_responses_required": formula["completed_responses"],
             "invitations_required": formula["invitations_required"],
             "raw_sample_size": formula["raw_sample_size"],
+            "infinite_population_estimate": formula["infinite_population_estimate"],
+            "comparison_note": formula["comparison_note"],
         },
         "formula": {
             "infinite_population": "z^2 * p * (1-p) / e^2",
@@ -1019,37 +1060,113 @@ def _survey_sample_size(
     }
 
 
-def _survey_sample_size_quick(request: "SampleSizeQuickRequest") -> dict[str, Any]:
-    """Mismo calculo que `_survey_sample_size`, sin depender del censo."""
+POPULATION_COUNT_GUIDANCE = {
+    1: (
+        "Un solo grupo alcanza cuando quien usa el producto o servicio es tambien"
+        " quien decide comprarlo (ej.: alguien que compra ropa deportiva para si"
+        " mismo)."
+    ),
+    2: (
+        "Dos grupos hacen falta cuando quien usa el producto no es quien decide o"
+        " paga la compra (ej.: tenis ortopedicos para ninos -- los ninos los usan,"
+        " pero los padres deciden, pagan y eligen donde comprarlos). Cada grupo"
+        " necesita su propia muestra y su propia boleta, no se mezclan."
+    ),
+    3: (
+        "Tres grupos o mas aparecen cuando el mismo producto llega al mercado por"
+        " canales distintos con logicas de compra distintas (ej.: se vende a la vez"
+        " a consumidores finales, a tiendas intermediarias y a empresas). Trata cada"
+        " canal como una investigacion separada, con su propia muestra y su propia"
+        " boleta."
+    ),
+}
+
+
+def _population_count_guidance(count: int) -> str:
+    if count in POPULATION_COUNT_GUIDANCE:
+        return POPULATION_COUNT_GUIDANCE[count]
+    return (
+        f"Tienes {count} grupos definidos. Confirma que cada uno responde a una"
+        " logica de decision distinta (usuario, comprador, canal, etc.); si dos"
+        " grupos deciden igual, probablemente sea el mismo grupo repetido."
+    )
+
+
+def _resolve_populations(
+    population_size: int | None, populations: list[PopulationDefinition]
+) -> list[PopulationDefinition]:
+    if populations:
+        return populations
+    if population_size:
+        return [PopulationDefinition(name="poblacion", population_size=population_size)]
+    raise SurveyError("Debes indicar population_size o una lista de populations.")
+
+
+def _population_sample_result(
+    population: PopulationDefinition,
+    confidence_level: float,
+    margin_error: float,
+    expected_proportion: float,
+    expected_response_rate: float,
+) -> dict[str, Any]:
     formula = _sample_size_formula(
-        request.population_size,
-        request.confidence_level,
-        request.margin_error,
-        request.expected_proportion,
-        request.expected_response_rate,
+        population.population_size,
+        confidence_level,
+        margin_error,
+        expected_proportion,
+        expected_response_rate,
     )
     return {
-        "survey_type": "sample_size_quick",
-        "population_size": request.population_size,
+        "name": population.name,
+        "role": population.role,
+        "population_size": population.population_size,
         "parameters": {
-            "confidence_level": request.confidence_level,
+            "confidence_level": confidence_level,
             "z_score": formula["z_score"],
-            "margin_error": request.margin_error,
-            "expected_proportion": request.expected_proportion,
-            "expected_response_rate": request.expected_response_rate,
+            "margin_error": margin_error,
+            "expected_proportion": expected_proportion,
+            "expected_response_rate": expected_response_rate,
         },
         "sample": {
             "completed_responses_required": formula["completed_responses"],
             "invitations_required": formula["invitations_required"],
             "raw_sample_size": formula["raw_sample_size"],
+            "infinite_population_estimate": formula["infinite_population_estimate"],
+            "comparison_note": formula["comparison_note"],
         },
+    }
+
+
+def _survey_sample_size_quick(request: SampleSizeQuickRequest) -> dict[str, Any]:
+    """Mismo calculo que `_survey_sample_size`, sin depender del censo.
+
+    Acepta una o varias poblaciones (`request.populations`): un proyecto puede
+    necesitar mas de un grupo objeto de estudio (ej. ninos que usan un producto
+    vs padres que lo compran) -- cada grupo tiene su propia muestra.
+    """
+    populations = _resolve_populations(request.population_size, request.populations)
+    results = [
+        _population_sample_result(
+            population,
+            request.confidence_level,
+            request.margin_error,
+            request.expected_proportion,
+            request.expected_response_rate,
+        )
+        for population in populations
+    ]
+    return {
+        "survey_type": "sample_size_quick",
+        "population_count": len(results),
+        "results": results,
+        "guidance": _population_count_guidance(len(results)),
         "formula": {
             "infinite_population": "z^2 * p * (1-p) / e^2",
             "finite_population": "N * n0 / (n0 + N - 1)",
             "invitation_adjustment": "ceil(completed_responses / response_rate)",
         },
         "notes": [
-            "Este calculo no consulta el censo: la poblacion objetivo la declara"
+            "Este calculo no consulta el censo: cada poblacion objetivo la declara"
             " quien pregunta.",
             "Usar p=0.5 es conservador cuando aun no se conoce la proporcion esperada.",
         ],
@@ -1094,8 +1211,60 @@ def _survey_blocks(
     objective: str,
     business_idea: str | None,
     include_open_questions: bool,
+    sensitive_topic: bool = False,
 ) -> list[dict[str, Any]]:
     idea = business_idea or objective
+    if sensitive_topic:
+        need_question = _question(
+            "need_frequency",
+            f"¿Qué tan comun crees que es, entre las personas que conoces, la"
+            f" necesidad relacionada con {objective}?",
+            "single_choice",
+            options=["Nada comun", "Poco comun", "Algo comun", "Comun", "Muy comun"],
+            rationale=(
+                "Pregunta indirecta: mide la necesidad percibida en el entorno en"
+                " vez de preguntar directamente por la situacion personal del"
+                " encuestado -- tecnica recomendada para temas sensibles (imagen,"
+                " salud, autoestima, finanzas personales, etc.)."
+            ),
+            maps_to="need_frequency",
+        )
+        interest_question = _question(
+            "interest_level",
+            "¿Qué tan probable crees que es que alguien en tu entorno busque una"
+            f" solucion como: {idea}?",
+            "scale_1_5",
+            options=["1", "2", "3", "4", "5"],
+            rationale=(
+                "Pregunta indirecta: pide una estimacion sobre 'los demas' en vez"
+                " de exponer directamente al encuestado, reduciendo el sesgo de"
+                " deseabilidad social en temas delicados."
+            ),
+            maps_to="purchase_interest",
+        )
+    else:
+        need_question = _question(
+            "need_frequency",
+            f"¿Con qué frecuencia tienes una necesidad relacionada con {objective}?",
+            "single_choice",
+            options=[
+                "Nunca",
+                "Rara vez",
+                "A veces",
+                "Frecuentemente",
+                "Muy frecuentemente",
+            ],
+            rationale="Aproxima intensidad de necesidad antes de hablar de compra.",
+            maps_to="need_frequency",
+        )
+        interest_question = _question(
+            "interest_level",
+            f"¿Qué tan interesante te parece una solución como: {idea}?",
+            "scale_1_5",
+            options=["1", "2", "3", "4", "5"],
+            rationale="Mide interes declarado de forma comparable.",
+            maps_to="purchase_interest",
+        )
     blocks = [
         {
             "id": "screening",
@@ -1123,30 +1292,7 @@ def _survey_blocks(
             "id": "demand",
             "title": "Necesidad e interes",
             "purpose": "Medir si el problema u oportunidad existe en el segmento.",
-            "questions": [
-                _question(
-                    "need_frequency",
-                    f"¿Con qué frecuencia tienes una necesidad relacionada con {objective}?",
-                    "single_choice",
-                    options=[
-                        "Nunca",
-                        "Rara vez",
-                        "A veces",
-                        "Frecuentemente",
-                        "Muy frecuentemente",
-                    ],
-                    rationale="Aproxima intensidad de necesidad antes de hablar de compra.",
-                    maps_to="need_frequency",
-                ),
-                _question(
-                    "interest_level",
-                    f"¿Qué tan interesante te parece una solución como: {idea}?",
-                    "scale_1_5",
-                    options=["1", "2", "3", "4", "5"],
-                    rationale="Mide interes declarado de forma comparable.",
-                    maps_to="purchase_interest",
-                ),
-            ],
+            "questions": [need_question, interest_question],
         },
         {
             "id": "pricing",
@@ -1310,44 +1456,68 @@ def _survey_generate(
 
 
 def _survey_generate_quick(request: SurveyGenerateQuickRequest) -> dict[str, Any]:
-    """Igual que `_survey_generate`, sin depender del censo."""
-    sample_result = _survey_sample_size_quick(request)
+    """Igual que `_survey_generate`, sin depender del censo.
+
+    Genera una boleta por cada poblacion declarada (una o varias, ver
+    `_resolve_populations`): un estudio con mas de un grupo objeto de estudio
+    (ej. ninos que usan un producto vs padres que lo compran) necesita una
+    boleta distinta por grupo, no una sola mezclada.
+    """
+    populations = _resolve_populations(request.population_size, request.populations)
     location_label = request.location_label or "tu zona objetivo"
-    blocks = _survey_blocks(
-        location_label=location_label,
-        objective=request.objective,
-        business_idea=request.business_idea,
-        include_open_questions=request.include_open_questions,
-    )
-    question_count = sum(len(block["questions"]) for block in blocks)
+    export_hints = {
+        "intended_consumer": "WEBAPP",
+        "editable": True,
+        "can_export_to": ["WEBAPP form builder", "Google Forms", "CSV template"],
+        "avoid_collecting": ["nombres completos", "telefonos", "documentos de identidad"],
+    }
+    analysis_plan = [
+        "Cruzar interes declarado con disposicion de pago.",
+        "Comparar frecuencia declarada con supuesto de TAM/SAM/SOM.",
+        "Identificar canales preferidos para estrategia comercial.",
+        "Revisar comentarios abiertos para ajustar propuesta de valor.",
+    ]
+
+    results = []
+    for population in populations:
+        sample = _population_sample_result(
+            population,
+            request.confidence_level,
+            request.margin_error,
+            request.expected_proportion,
+            request.expected_response_rate,
+        )
+        blocks = _survey_blocks(
+            location_label=location_label,
+            objective=request.objective,
+            business_idea=request.business_idea,
+            include_open_questions=request.include_open_questions,
+            sensitive_topic=request.sensitive_topic,
+        )
+        question_count = sum(len(block["questions"]) for block in blocks)
+        results.append(
+            {
+                "name": population.name,
+                "role": population.role,
+                "population_size": population.population_size,
+                "sample": sample["sample"],
+                "sample_parameters": sample["parameters"],
+                "blocks": blocks,
+                "question_count": question_count,
+            }
+        )
+
     return {
         "survey_type": "questionnaire_draft_quick",
         "objective": request.objective,
         "business_idea": request.business_idea,
         "location_label": location_label,
-        "target_segment": {
-            "target_population": request.population_size,
-        },
-        "sample": sample_result["sample"],
-        "sample_parameters": sample_result["parameters"],
-        "blocks": blocks,
-        "question_count": question_count,
-        "export_hints": {
-            "intended_consumer": "WEBAPP",
-            "editable": True,
-            "can_export_to": ["WEBAPP form builder", "Google Forms", "CSV template"],
-            "avoid_collecting": [
-                "nombres completos",
-                "telefonos",
-                "documentos de identidad",
-            ],
-        },
-        "analysis_plan": [
-            "Cruzar interes declarado con disposicion de pago.",
-            "Comparar frecuencia declarada con supuesto de TAM/SAM/SOM.",
-            "Identificar canales preferidos para estrategia comercial.",
-            "Revisar comentarios abiertos para ajustar propuesta de valor.",
-        ],
+        "sensitive_topic": request.sensitive_topic,
+        "population_count": len(results),
+        "results": results,
+        "guidance": _population_count_guidance(len(results)),
+        "export_hints": export_hints,
+        "analysis_plan": analysis_plan,
     }
 
 
@@ -2361,11 +2531,50 @@ def _chi2_sf(chi2: float, dof: int) -> float:
 
 
 CROSSTAB_COMMON_MISTAKES = [
+    "La falacia de 'mayoria + mayoria': si la mayoria respondio X en una pregunta y la"
+    " mayoria respondio Y en otra, asumir sin cruzar que 'la mayoria que dijo X tambien"
+    " dijo Y' (ej.: la mayoria son mujeres y la mayoria dijo que compraria, no implica"
+    " que la mayoria de compradoras sean mujeres comprando para si mismas -- pueden estar"
+    " comprando para otra persona).",
     "Interpretar un chi-cuadrado significativo como si probara causalidad (solo describe asociacion).",
     "Ignorar que varias celdas tienen frecuencia esperada menor a 5, lo que invalida la prueba.",
     "Cruzar dos preguntas que miden casi lo mismo y presentarlo como un hallazgo nuevo.",
     "Usar una muestra tan chica que cualquier diferencia parece significativa sin serlo en la practica.",
+    "Cruzar variables sin ninguna relacion logica solo porque salio 'significativo' (ej.: raza de"
+    " perro y modelo de auto) y construir una estrategia comercial sobre esa correlacion espuria.",
 ]
+
+
+def _majority_conjunction_fallacy(
+    row_categories: list[str],
+    col_categories: list[str],
+    row_totals: dict[str, int],
+    col_totals: dict[str, int],
+    counts: dict[str, dict[str, int]],
+    n: int,
+) -> str | None:
+    """Detecta la falacia de Diego: 'mayoria de fila' + 'mayoria de columna' no implica
+    que esa mayoria de fila sea, a su vez, mayoria en esa columna."""
+    majority_row = max(row_categories, key=lambda r: row_totals[r])
+    majority_col = max(col_categories, key=lambda c: col_totals[c])
+    row_share = row_totals[majority_row] / n
+    col_share = col_totals[majority_col] / n
+    if row_share <= 0.5 or col_share <= 0.5:
+        return None
+    joint = counts[majority_row][majority_col]
+    joint_share_of_row_majority = joint / row_totals[majority_row]
+    if joint_share_of_row_majority >= 0.6:
+        return None
+    return (
+        "Ojo con la falacia de 'mayoria + mayoria': la mayoria respondio"
+        f" '{majority_row}' en la primera pregunta ({row_share * 100:.0f}%) y la"
+        f" mayoria respondio '{majority_col}' en la segunda ({col_share * 100:.0f}%),"
+        f" pero solo el {joint_share_of_row_majority * 100:.0f}% de quienes respondieron"
+        f" '{majority_row}' tambien respondio '{majority_col}'. Sin cruzar las variables,"
+        " asumir que ambas mayorias son el mismo grupo es un error comun (el mismo que"
+        " concluir que la mayoria de compradoras compra para si misma solo porque la"
+        " mayoria de encuestadas son mujeres)."
+    )
 
 
 def _crosstab_values(
@@ -2445,6 +2654,11 @@ def _survey_crosstab(request: CrosstabRequest) -> dict[str, Any]:
             f"Solo hay {n} respuestas validas en el cruce: cualquier diferencia puede"
             " parecer 'significativa' sin serlo en la practica."
         )
+    fallacy_warning = _majority_conjunction_fallacy(
+        row_categories, col_categories, row_totals, col_totals, counts, n
+    )
+    if fallacy_warning:
+        warnings.append(fallacy_warning)
 
     interpretation = (
         f"Hay asociacion estadisticamente significativa entre ambas preguntas"
@@ -4414,24 +4628,30 @@ def survey_sample_size_quick(req: SampleSizeQuickRequest) -> Envelope:
         trace=[
             TraceStep(
                 paso=1,
-                accion="Recibir poblacion objetivo declarada",
-                entrada=req.population_size,
-                salida=req.population_size,
+                accion="Recibir poblacion(es) objetivo declaradas",
+                entrada=result["population_count"],
+                salida=result["population_count"],
             ),
             TraceStep(
                 paso=2,
-                accion="Aplicar formula de muestra finita",
+                accion="Aplicar formula de muestra finita e infinita por poblacion",
                 entrada=(
                     f"confianza={req.confidence_level}, "
                     f"error={req.margin_error}, p={req.expected_proportion}"
                 ),
-                salida=result["sample"]["completed_responses_required"],
+                salida=", ".join(
+                    f"{item['name']}={item['sample']['completed_responses_required']}"
+                    for item in result["results"]
+                ),
             ),
             TraceStep(
                 paso=3,
                 accion="Ajustar por tasa esperada de respuesta",
                 entrada=str(req.expected_response_rate),
-                salida=result["sample"]["invitations_required"],
+                salida=", ".join(
+                    f"{item['name']}={item['sample']['invitations_required']}"
+                    for item in result["results"]
+                ),
             ),
         ],
         evidence=[SURVEY_METHOD_EVIDENCE],
@@ -4452,26 +4672,32 @@ def survey_generate_quick(req: SurveyGenerateQuickRequest) -> Envelope:
         trace=[
             TraceStep(
                 paso=1,
-                accion="Recibir poblacion objetivo declarada",
-                entrada=req.population_size,
+                accion="Recibir poblacion(es) objetivo declaradas",
+                entrada=result["population_count"],
                 salida=result["location_label"],
             ),
             TraceStep(
                 paso=2,
-                accion="Calcular muestra requerida",
-                salida=result["sample"]["completed_responses_required"],
+                accion="Calcular muestra requerida por poblacion",
+                salida=", ".join(
+                    f"{item['name']}={item['sample']['completed_responses_required']}"
+                    for item in result["results"]
+                ),
                 fuente="Formula de muestra finita",
             ),
             TraceStep(
                 paso=3,
-                accion="Seleccionar bloques metodologicos",
+                accion="Seleccionar bloques metodologicos por poblacion",
                 entrada=req.objective,
-                salida=f"{len(result['blocks'])} bloques",
+                salida=f"{len(result['results'])} boleta(s) generadas",
             ),
             TraceStep(
                 paso=4,
-                accion="Empaquetar cuestionario editable",
-                salida=f"{result['question_count']} preguntas",
+                accion="Empaquetar cuestionario(s) editable(s)",
+                salida=", ".join(
+                    f"{item['name']}={item['question_count']} preguntas"
+                    for item in result["results"]
+                ),
             ),
         ],
         evidence=[SURVEY_METHOD_EVIDENCE, SURVEY_DESIGN_EVIDENCE],
